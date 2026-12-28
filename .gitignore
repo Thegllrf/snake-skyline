@@ -1,0 +1,7 @@
+__pycache__/
+fresh/
+.venv/
+*-new.png
+upstream-snake/
+upstream-records/
+local-run/

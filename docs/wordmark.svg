@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 624 100" role="img" aria-label="Snake Skyline" shape-rendering="crispEdges">
+  <defs>
+    <linearGradient id="lime" x2="0" y2="1">
+      <stop stop-color="#f1ffa7"/>
+      <stop offset=".1" stop-color="#f1ffa7"/><stop offset=".1" stop-color="#cbff51"/>
+      <stop offset=".5" stop-color="#c4ff4b"/><stop offset=".5" stop-color="#a1f639"/>
+      <stop offset=".9" stop-color="#99f434"/><stop offset=".9" stop-color="#72df41"/>
+    </linearGradient>
+    <linearGradient id="ivory" x2="0" y2="1">
+      <stop stop-color="#fff"/>
+      <stop offset=".1" stop-color="#fff"/><stop offset=".1" stop-color="#fff8de"/>
+      <stop offset=".6" stop-color="#fff8e5"/><stop offset=".6" stop-color="#e5e6ff"/>
+      <stop offset=".9" stop-color="#e5e6ff"/><stop offset=".9" stop-color="#b6b2ff"/>
+    </linearGradient>
+    <path id="s" d="M1 0H7V2H2.25V4H6V5H7V9H6V10H0V8H4.75V6H1V5H0V1H1Z"/>
+    <path id="n" d="M0 10V0H2V2H3V3.5H4V5H5V0H7V10H5V8H4V6.5H3V5H2V10Z"/>
+    <path id="a" fill-rule="evenodd" d="M0 10V2H1V1H2V0H5V1H6V2H7V10H4.75V7H2.25V10ZM2.25 5H4.75V2.25H2.25Z"/>
+    <path id="k" d="M0 0H2.25V4H3V3H4V1.5H5V0H7V2.5H6V4H4.75V6H6V7.5H7V10H5V8.5H4V7H3V6H2.25V10H0Z"/>
+    <path id="e" d="M0 0H7V2H2.25V4H6V6H2.25V8H7V10H0Z"/>
+    <path id="y" d="M0 0H2.25V4H4.75V0H7V5H6V6H4.75V10H2.25V6H1V5H0Z"/>
+    <path id="l" d="M0 0H2.25V8H7V10H0Z"/>
+    <path id="i" d="M0 0H5.5V2H4V8H5.5V10H0V8H1.5V2H0Z"/>
+    <g id="snake">
+      <use xlink:href="#s"/><use xlink:href="#n" x="8.5"/>
+      <use xlink:href="#a" x="17"/><use xlink:href="#k" x="25.5"/>
+      <use xlink:href="#e" x="34"/>
+    </g>
+    <g id="skyline">
+      <use xlink:href="#s" x="45.5"/><use xlink:href="#k" x="54"/>
+      <use xlink:href="#y" x="62.5"/><use xlink:href="#l" x="71"/>
+      <use xlink:href="#i" x="79.5"/><use xlink:href="#n" x="86.5"/>
+      <use xlink:href="#e" x="95"/>
+    </g>
+    <g id="title"><use xlink:href="#snake"/><use xlink:href="#skyline"/></g>
+  </defs>
+  <g transform="translate(6 7) scale(6 7.2)" fill="#100c31" stroke-linejoin="miter">
+    <use xlink:href="#title" y="1.65" stroke="#100c31" stroke-width="2"/>
+    <use xlink:href="#title" y="1.15" stroke="#a683ff" stroke-width="1.85"/>
+    <use xlink:href="#title" stroke="#100c31" stroke-width="1.8"/>
+    <use xlink:href="#title" y="1" stroke="#100c31" stroke-width="1.6"/>
+    <use xlink:href="#snake" y="1" fill="#0d9862"/>
+    <use xlink:href="#skyline" y="1" fill="#7660d9"/>
+    <use xlink:href="#snake" fill="url(#lime)"/>
+    <use xlink:href="#skyline" fill="url(#ivory)"/>
+  </g>
+</svg>

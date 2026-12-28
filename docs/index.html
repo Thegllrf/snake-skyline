@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#191750">
+<title>一条蛇的作品集 · Snake Skyline</title>
+<link rel="icon" href="snake.svg">
+<link rel="preload" href="head.jpg" as="image">
+<link rel="stylesheet" href="style.css?v=9">
+<link rel="stylesheet" href="gallery.css?v=9">
+<script defer src="engine.js?v=9"></script>
+<script defer src="grandma.js?v=9"></script>
+<script defer src="chick.js?v=9"></script>
+<script defer src="sprites.js?v=9"></script>
+<script defer src="wardrobe.js?v=9"></script>
+<script defer src="portfolio.js?v=9"></script>
+<script defer src="ranking.js?v=9"></script>
+<link rel="stylesheet" href="duel.css?v=9">
+<script defer src="opponent.js?v=9"></script>
+<script defer src="duel.js?v=9"></script>
+<script defer src="idle.js?v=9"></script>
+<script defer src="finale.js?v=9"></script>
+<script defer src="play.js?v=9"></script>
+<script defer fetchpriority="low" src="architect.js?v=9"></script>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" class="defs" aria-hidden="true">
+<symbol id="loud" viewBox="0 0 24 24"><path d="M2 9h4l5-5v16l-5-5H2z" fill="currentColor"/><path d="M15 8q4 4 0 8m3-11q7 7 0 14"/></symbol>
+<symbol id="mute" viewBox="0 0 24 24"><path d="M2 9h4l5-5v16l-5-5H2z" fill="currentColor"/><path d="m16 9 6 6m0-6-6 6"/></symbol>
+<symbol id="expand" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/></symbol>
+<symbol id="shrink" viewBox="0 0 24 24"><path d="M9 4v5H4m11-5v5h5M4 15h5v5m11-5h-5v5"/></symbol>
+<symbol id="rank" viewBox="0 0 24 24"><path d="M3 19V11H9V5H15V14H21V19Z M9 11v8m6-5v5"/></symbol>
+<symbol id="stop" viewBox="0 0 24 24"><path d="M7 5v14M17 5v14" stroke-width="5"/></symbol>
+<symbol id="go" viewBox="0 0 24 24"><path d="M6 3v18l14-9z" fill="currentColor" stroke="none"/></symbol>
+<symbol id="again" viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 2 7m-2-14v7h7"/></symbol>
+<symbol id="close" viewBox="0 0 24 24"><path d="m5 5 14 14m0-14L5 19"/></symbol>
+<symbol id="cup" viewBox="0 0 24 24">
+<g shape-rendering="crispEdges" stroke="none"><path fill="#21152f" d="M5 2h14v2h4v7h-2v2h-4v2h-2v3h3v2h2v3H4v-3h2v-2h3v-3H7v-2H3v-2H1V4h4Z"/><path fill="#ffbd23" d="M7 4h10v7h-2v2h-2v6h4v2H7v-2h4v-6H9v-2H7zM3 6h2v5H3zm16 0h2v5h-2z"/><path fill="#fff29a" d="M7 4h9v2H9v4H7z"/><path fill="#e78214" d="M15 6h2v5h-2v2h-2v-2h2z"/></g></symbol>
+<symbol id="gem" viewBox="0 0 24 24"><g stroke="none" shape-rendering="crispEdges"><path fill="#201532" d="M5 2h14v2h2v3h2v5h-2v2h-2v2h-2v2h-2v2h-2v2h-2v-2H9v-2H7v-2H5v-2H3v-2H1V7h2V4h2Z"/><path fill="#ff5776" d="M6 4h12v2h2v3h1v2h-2v2h-2v2h-2v2h-2v2h-2v-2H9v-2H7v-2H5v-2H3V8h1V6h2Z"/><path fill="#c02666" d="M4 10h17l-9 10Z"/><path fill="#ff96b1" d="M8 10h8l-4 9Z"/><path fill="#fff" d="M7 4h4L7 9H4z"/></g></symbol>
+<symbol id="cap" viewBox="0 0 32 24"><path d="M7 9v9q9 5 18 0V9" fill="#474484" stroke="#20172f"/><path d="m2 8 14-6 14 6-14 6Z" fill="#56499f" stroke="#20172f"/><path d="m17 8 11 4v6" stroke="#ed982a"/><path d="M28 17v4" stroke="#f29821" stroke-width="4"/></symbol>
+</svg>
+<main id="cabinet">
+  <header>
+    <img src="snake.svg" width="34" height="34" alt="">
+    <h1>一条蛇的作品集</h1>
+    <div class="grip"></div>
+    <button id="music" aria-label="关闭音乐" title="关闭音乐" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M8 18V6l12-3v13M8 10l12-3"/><g fill="currentColor"><ellipse cx="5" cy="18" rx="3" ry="2.5"/><ellipse cx="17" cy="16" rx="3" ry="2.5"/></g></svg></button>
+    <button id="sound" aria-label="关闭音效" title="关闭音效"><svg><use href="#loud"/></svg></button>
+    <button id="ranking" title="全球排行榜" aria-label="全球排行榜"><svg><use href="#cup"/></svg>全球榜</button>
+    <button id="fullscreen" aria-label="全屏" title="全屏"><svg><use href="#expand"/></svg></button>
+  </header>
+  <div class="inside">
+    <section id="hud">
+      <div class="stat"><svg><use href="#gem"/></svg><span>得分</span><b id="score">00</b></div>
+      <button id="records" class="stat plain" aria-label="本机成绩记录" title="本机成绩记录"><svg><use href="#rank"/></svg><span>最高</span><b id="best">00</b></button>
+      <div class="milestone">
+        <svg><use href="#cap"/></svg>
+        <div><div class="trackTitle"><span id="goal">毕业进度</span><span id="progress">0 / 10</span></div><div class="track" id="track"></div></div>
+      </div>
+    </section>
+    <div id="matchLabels" hidden><div id="leftLabel"></div><div id="rightLabel"></div></div>
+    <div id="arena">
+    <section id="board" aria-label="游戏区">
+      <canvas id="field" aria-label="贪吃蛇棋盘，用方向键、WASD 或滑动来转弯"></canvas>
+      <div id="home">
+        <img id="logo" src="wordmark.svg" alt="Snake Skyline">
+        <div id="choices">
+          <button class="primary" id="start"><svg><use href="#go"/></svg>开始游戏</button>
+          <button id="battle"><svg viewBox="0 0 24 24"><path d="M3 3h4l13 14-3 3L3 7ZM14 17l5-5m-2 6 4 4M3 21l7-8m4-6 4-4h3v4l-4 4M5 13l6 6"/></svg>对战</button>
+          <button id="wardrobe" aria-label="换装，选择皮肤"><svg viewBox="0 0 24 24"><path d="M8 3 Q12 10 16 3 L23 7 L20 13 L17 11 V21 H7 V11 L4 13 L1 7 Z" fill="#56df9a"/><path d="M10 13h4"/></svg>换装</button>
+        </div>
+      </div>
+    </section>
+    <section id="rival" aria-label="对手棋盘" hidden><canvas id="opponent"></canvas></section>
+    <div id="toast" role="status"></div>
+    </div>
+    <footer>
+      <div id="bonusClock" hidden></div>
+      <div class="keys"><kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd><span>或</span><kbd>WASD</kbd> 移动 <kbd class="space">空格</kbd> 暂停</div>
+      <div class="finger">在棋盘上滑动转向</div>
+      <button class="plain" id="help"><b>?</b>玩法说明</button>
+      <button class="plain" id="pause" hidden><svg><use href="#stop"/></svg>暂停</button>
+    </footer>
+  </div>
+</main>
+<nav id="pad" aria-label="方向控制">
+  <button data-dir="left" aria-label="向左">◀</button><button data-dir="up" aria-label="向上">▲</button>
+  <button data-dir="down" aria-label="向下">▼</button><button data-dir="right" aria-label="向右">▶</button>
+</nav>
+<a class="repo" href="https://github.com/Thegllrf/snake-skyline" target="_blank" rel="noopener">THEGLLRF &nbsp; / &nbsp; SNAKE SKYLINE &nbsp; ↗</a>
+<div id="curtain" hidden>
+  <section id="panel" role="dialog" aria-modal="true" aria-labelledby="panelTitle">
+    <div class="panelBar"><h2 id="panelTitle"></h2><button id="dismiss" aria-label="关闭"><svg><use href="#close"/></svg></button></div>
+    <div id="panelBody"></div>
+    <div class="actions"><button id="action" class="primary"></button><button id="second" hidden></button></div>
+  </section>
+</div>
+</body></html>

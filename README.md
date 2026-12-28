@@ -1,0 +1,199 @@
+# 一条蛇的作品集
+
+**电子贪吃蛇能不能梦到康奈尔水硕？**
+
+**[▶ 在线玩《一条蛇的作品集》](https://thegllrf.github.io/snake-skyline/)**　·　[🏆 全球排行榜](https://snake-skyline-scores.handymedal256.chatgpt.site/)
+
+首页先别急着开局，看看待机小剧场里的蛇怎么逛街购物、刷医药费、给主播送爱心。点「换装」，条纹衫、机甲、小鸡、霸总随便挑。点一下页面就有原创 8-bit 配乐，音符和喇叭分别控制音乐和音效。
+
+**单人读研。** 电脑用方向键或 WASD，手机用十字键或滑动，空格或轻点棋盘暂停。吃一件奢侈品得 1 分，蛇身长一格。10 秒内追上老奶奶，刷到医药费再加 5 分。差 1 分毕业时，道具变成毕业证。满 10 分就戴帽，医药费也算学分。
+
+**想找个同学比一比？进[「对战大厅」](https://thegllrf.github.io/snake-skyline/#battle)。**
+
+- **AI 建筑师**　你俩用同一个随机种子并排开跑。你走一步，它走一步。你结束时比谁分高，它先撞墙就锁分。
+- **实时联机**　建房后，把邀请链接或 8 位房号发给一位朋友。倒计时后一起开跑，两边定时同步棋盘快照。老奶奶只有一位，服务器先收到谁的有效命中，谁就加 5 分。另一位收到「医药费被刷完了」。房间有效期 2 小时。
+- **分时挑战**　先跑完一局，再复制挑战链接。朋友可在 7 天内用同一个种子和你的回放对战，医药费各刷各的。
+
+好友对战会上传昵称和操作记录，供同房玩家查看。结算页刚弹出时会短暂锁住离开页面的按钮，可以马上上榜或分享。点「最高」可查看本机最高分、累计刷医药费次数，还能重开最近 5 局的结算页。网络波动时会自动重试一次，仍未上榜就从原浏览器点「最高 → 结算」补交。
+
+**答辩可以匿名，冲榜请留艺名。** 各模式拿到 1 分就能在结算页填昵称，自愿「上榜」。全球榜展示前 50 条成绩，同分并列。每个浏览器只保留提交过的最高分，点昵称就能看那局的作品。标着「未留图」的是旧纪录，追平或刷新时可以补交。撤榜请用原来的浏览器。[计分和存储说明](leaderboard/README.md)
+
+**交图只需撞一次墙。** 撞墙后，蛇化作一阵像素雨，留下一句「我的学位，我的学位！」，也可能当场宣布创业。每局结束，蛇头走过的路线会画进天际线的红框。填上署名，点「上榜」带上全球排名，再点「一键分享」。也可以跳过上榜，直接保存 1080 × 1350 的作品图。在微信里点分享后，长按原图就能转发。
+
+昨晚，一条贪吃蛇梦见自己在康奈尔答辩。
+
+> “第四栋楼，为什么从十二层开始退台？”<br>
+> “那儿有个苹果。”<br>
+> “那楼顶呢？”<br>
+> “还有一个。”
+
+## 把作品放回天际线
+
+灵感来自 Ruixin Wang 2022 年提交给康奈尔大学的[建筑学硕士论文](https://doi.org/10.7298/901t-ks12)。左栏是原图，右栏是我们的贪吃蛇实验。两边的局号各算各的。
+
+| 论文第 22 页 · 第 3.6 节 | 贪吃蛇 · 按楼形选出的六段路线 |
+|---|---|
+| ![论文中的六个训练阶段](wang-p22.png) | ![贪吃蛇的六段轨迹叠在手绘天际线上](snake-320.png) |
+| **论文第 19 页 · 图 3-2** | **贪吃蛇 · 第 16 局的前 13 步** |
+| ![论文图 3-2](wang-p19.png) | ![第 16 局开头的蛇头轨迹](context.png) |
+
+天际线和红框是我们照着论文手绘的。训练时，蛇一栋楼也没见过。
+
+## 笑点解析｜电子贪吃蛇是如何读完康奈尔建筑硕士的？
+
+[查看笑点长图](snake-jokes.png) · [翻开康奈尔大学馆藏的论文原文](https://ecommons.cornell.edu/server/api/core/bitstreams/7bc41f9e-12f5-4aee-809f-28acb1f74959/content)
+
+读完第三章，我发现贪吃蛇还有相当大的学历提升空间。以下页码按论文正文标注，答辩台词由本蛇现场发挥。
+
+### 笑点一　贪吃蛇改行搞房地产
+
+论文[第 18–19 页](https://ecommons.cornell.edu/server/api/core/bitstreams/7bc41f9e-12f5-4aee-809f-28acb1f74959/content#page=23)介绍了 Skyline Sketch 的玩法。智能体在网格里移动，用路径围出建筑轮廓。在指定区域内围出面积就得分，越界就扣分。
+
+蛇看完规则，连夜给自己的简历换了几个词。
+
+| 游戏里怎么说 | 作品集里怎么写 |
+|---|---|
+| 地图 | 城市肌理 |
+| 撞墙 | 违反规划红线 |
+| 拐弯 | 建筑退台 |
+| 走过的路线 | 建筑形态生成 |
+| 吃苹果 | 获取正向激励 |
+| Game Over | 完成一轮设计迭代 |
+
+### 笑点二　消失的第四个动作
+
+[第 20 页](https://ecommons.cornell.edu/server/api/core/bitstreams/7bc41f9e-12f5-4aee-809f-28acb1f74959/content#page=25)说智能体每一步有四个选项。往下数，直行 `[1, 0, 0]`、左转 `[0, 1, 0]`、右转 `[0, 0, 1]`。
+
+第四个动作呢？
+
+蛇猜是**申请毕业**。
+
+### 笑点三　开始与附近的建筑交流
+
+论文[第 22–23 页](https://ecommons.cornell.edu/server/api/core/bitstreams/7bc41f9e-12f5-4aee-809f-28acb1f74959/content#page=27)记录了智能体的进步。前 100 局还在摸索任务，过了 120 局开始往得分区跑，从第 160 局起在框内围合空间。到第 320 局左右，作者认为它已经开始用画出的路径与附近的建筑交流。
+
+我们也让贪吃蛇跑了 320 局，从中挑出六段像楼的路线。它跟周围建筑聊了什么，我们没听见。倒是每个苹果吃在哪儿，都记下来了。
+
+![六段等比例蛇头轨迹，红点标出吃到苹果的位置](portfolio.png)
+
+**六栋楼，225 步，设计费 17 个苹果。** 蓝线是蛇走过的路，红点是它吃到苹果的地方。六段路线按同一比例并排摆放，只挪了位置。
+
+答辩是编的，苹果[有记录可查](portfolio/42_107.json)。第 107 局，从第 386 步的位置往上走 12 格，蛇在第 398 步吃到一个苹果，接着向右拐。第 408 步，它在“楼顶”又吃了一个。
+
+### 笑点四　黄色曲线去哪了？
+
+[第 23 页](https://ecommons.cornell.edu/server/api/core/bitstreams/7bc41f9e-12f5-4aee-809f-28acb1f74959/content#page=28)请读者看上方的图 3-2。按文中的说法，黄色曲线代表 Q-AdamR，它在 250 局内取得的最高分比另两种方法高出 9%。
+
+往前翻一页，六张天际线截图。再往前翻，终于在[第 19 页](https://ecommons.cornell.edu/server/api/core/bitstreams/7bc41f9e-12f5-4aee-809f-28acb1f74959/content#page=24)找到了标着「3-2」的图。
+
+一条黑色折线。
+
+**黄色曲线可能也去跟附近的建筑交流了。**
+
+### 笑点六　你是不是漏了第五条？
+
+如果你刚刚往上划了一下，恭喜，你已经掌握了这篇论文的章节结构。
+
+翻开[目录第二页](https://ecommons.cornell.edu/server/api/core/bitstreams/7bc41f9e-12f5-4aee-809f-28acb1f74959/content#page=7)，第四章最后一节讲屋顶花园。接下来就是[第六章](https://ecommons.cornell.edu/server/api/core/bitstreams/7bc41f9e-12f5-4aee-809f-28acb1f74959/content#page=43)。
+
+第五章去哪了？
+
+**建筑学上，这叫架空层。**
+
+> 蛇在毕业典礼上宣布<br>
+> I’ve completely solved RENXI.<br>
+> A new era—the Snake era—is coming.<br>
+> We will open-source everything.
+
+## 这六栋楼是怎么挑出来的？
+
+我们用 [`train.py`](train.py) 跑了 [320 局](portfolio/episodes.csv)，从中挑出六段像楼的连续路线。两头落在同一条水平线上，中间能看出外墙、屋顶或退台。每段都保留了从头到尾的每一步，没有拼接、补线或旋转。
+
+![浅灰色是每局的完整路线，蓝色是入选片段，红点是片段内吃到的苹果](board.png)
+
+灰线是整局路线，蓝线是入选片段。图上的 `t` 从开局的 0 算起。[六局完整记录](portfolio/)和[选段起止位置](routes.py)都在仓库里。
+
+为了把六段路线放进狭长的红框，天际线六联图把棋盘上的一格横向画成 1.9 个单位，纵向画成 4.7 个单位。上面的棋盘图保留了原始比例。
+
+## 只想重画？让蛇歇会儿
+
+**不用重新训练。** 在项目根目录用 Python 3.12 虚拟环境运行下面四行，或看[两页图文教程](snake-guide.docx)。
+
+```bash
+python -m pip install -r requirements.txt
+python board.py
+python plot.py
+python context.py
+```
+
+- [`board.py`](board.py) 画出[六栋楼的等比例轮廓](portfolio.png)和[完整棋盘路线](board.png)。
+- [`plot.py`](plot.py) 把同样的六段路线放进[天际线](snake-320.png)。没装 Liberation Serif 时，局号的字形可能略有不同。
+- [`context.py`](context.py) 用第一轮第 16 局的前 13 步画出[黑色折线](context.png)，单独调整了朝向、起点和比例。
+
+## 想再跑 320 局？
+
+画楼用的两轮存档只留了轨迹和成绩单。要让蛇再交一份作业，可以从头训练。
+
+```bash
+python train.py
+```
+
+随机种子为 42，新轨迹写入 `fresh/`。两次运行从第 28 局起统计就有差异，所以分开保留了[第一轮成绩](episodes.csv)和[本次作品集成绩](portfolio/episodes.csv)。换一批轨迹，同一段步数未必还能画出同一栋楼。
+
+**对战大厅那位 AI 建筑师呢？** 我们用 [`train.py`](train.py) 和 [`model.py`](model.py) 另训了 320 局，把权重和推理代码一起放进 [`docs/architect.js`](docs/architect.js)。它在浏览器里每步自己选方向，盯着普通道具跑，医药费全靠偶遇。直接玩不用重训。想重训并替换网页权重，运行 [`python export_architect.py 320`](export_architect.py)，不会改动轨迹存档。
+
+给绘图脚本传入目录时，会沿用第一轮的画法，展示第 10、80、120、160、240、320 局的完整路线。下面两行使用[第一轮存档](recorded/)，也可以把 `recorded` 换成跑完 320 局的 `fresh`。结果另存为 `snake-new.png` 和 `board-new.png`。
+
+```bash
+python plot.py recorded
+python board.py recorded
+```
+
+## 原版贪吃蛇怎么记下每一步？
+
+第一轮实验里，我们给原版贪吃蛇加了几行代码。想看看改了哪里，可以在项目根目录运行下面三行。
+
+```bash
+git clone https://github.com/henniedeharder/snake.git upstream-snake
+python instrument.py
+git diff --no-index --ignore-space-at-eol upstream-snake/agent_1.py upstream-snake/agent_with_traces.py
+```
+
+[`instrument.py`](instrument.py) 保留原文件，另写一份 `agent_with_traces.py`。最后一条命令显示两份文件的差异，Git 发现差异时会返回 1。
+
+这次给 [`agent_1.py`](https://github.com/henniedeharder/snake/blob/master/agent_1.py) 加记录功能、设置局数和随机种子，共新增 11 行、删除 1 行。绘图和无界面适配另算。
+
+每局从 `[[0, 0, 0]]` 开始。每次执行 `env.step(action)` 后，程序把蛇头的位置和奖励记下来。[原版棋盘](https://github.com/henniedeharder/snake/blob/master/snake_env.py) 每格宽 20 像素，所以坐标要除以 20。
+
+```python
+trace.append([round(env.snake.xcor()/20), round(env.snake.ycor()/20), reward])
+```
+
+程序只保存选定的 7 局轨迹，文件写入 `upstream-records/`。第一轮的 320 局来自无界面版本。要按原版游戏逻辑重新训练并画图，运行下面两行。
+
+```bash
+python headless_run.py
+python plot.py upstream-records
+```
+
+[`headless_run.py`](headless_run.py) 在 `local-run/` 创建副本，用坐标对象代替 Turtle 窗口，去掉 Gym 外壳，用 NumPy 实现神经网络。状态计算、动作选择、奖励和经验回放沿用原版。
+
+<details>
+<summary>已有旧版 Keras、Gym 和 Turtle 环境？</summary>
+
+如果原版能在桌面环境中运行，生成记录脚本后也可以直接执行下面两行。
+
+```bash
+python upstream-snake/agent_with_traces.py
+python plot.py upstream-records
+```
+
+第一轮没有在原版 Keras 窗口里跑完 320 局。原版加记录功能后，在无界面环境中换用 NumPy 网络做了 26 局测试，第 10、16 局的每一步都和主实验一致。
+
+</details>
+
+## 代码与图片来源
+
+贪吃蛇程序参考 Hennie de Harder 的[文章](https://medium.com/data-science/snake-played-by-a-deep-reinforcement-learning-agent-53f2c4331d36)和 [Snake 项目](https://github.com/henniedeharder/snake)。本实验保留了原项目的三层 128 单元网络、Softmax 输出、经验回放和奖励规则，另存蛇头坐标用于绘图。
+
+左栏图片截自 Ruixin Wang 的 [*Collaborated Machine Learning-Based Design Solution to Conceptual Design of Architecture*](https://ecommons.cornell.edu/entities/publication/ce7b5450-c7a8-4fcf-8537-3cf6c9a1d980)（Cornell University, M.S. Architecture, May 2022）正文第 22 页和第 19 页，按 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 许可裁切、缩放。右栏背景参照论文手工重绘，路线来自本次游戏记录。
