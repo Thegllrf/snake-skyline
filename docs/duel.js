@@ -2,7 +2,7 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const endpoint='https://snake-skyline-scores.handymedal256.chatgpt.site/api/rooms';
-  const base='https://thegllrf.github.io/snake-skyline/?v=12';
+  const base='https://thegllrf.github.io/snake-skyline/?v=13';
   const tier=n=>window.Academy?' · '+window.Academy.tier(n):'';
   const directions={u:'up',d:'down',r:'right',l:'left'};
   const liveStep=180;
@@ -165,6 +165,7 @@
         if(!current()||entering)return;
         const token=++listing;
         clearTimeout(listTimer);
+        if(document.hidden){listTimer=setTimeout(loadRooms,1500);return;}
         try{
           const {rooms}=await post({action:'list'});
           if(token!==listing||!current()||entering)return;
@@ -366,7 +367,13 @@
           if(badge!==undefined)pendingBadge=badge;
           return;
         }
-        clearTimeout(clock);busy=true;
+        clearTimeout(clock);
+        // A hidden host should not keep an empty public room in quick match.
+        if(document.hidden && ready===undefined && badge===undefined && !s.r.b){
+          clock=setTimeout(()=>refresh(),1200);
+          return;
+        }
+        busy=true;
         const sent=performance.now();
         if(ready!==undefined){s.voting=ready;button.disabled=true;hint.textContent=ready?'正在准备…':'正在取消准备…';}
         try{
@@ -395,7 +402,7 @@
           const value=pendingBadge;pendingBadge=undefined;
           return refresh(undefined,value);
         }
-        clock=setTimeout(()=>refresh(),live?800:1600);
+        clock=setTimeout(()=>refresh(),live&&s.r.b?800:1600);
       }
       button.onclick=()=>{queued=false;refresh(!s.r[side].ready);};
       badgeButton.onclick=()=>refresh(undefined,s.r[side].badge?'':worn);
@@ -468,7 +475,7 @@
       const done=peer?peer.done:['over','won'].includes(s.rival.state);
       const left='你 · '+s.game.score+' 分';
       const opponent=s.mode==='ai'?'AI 建筑师':(s.game.bounty?.name??s.r[s.peer].name).slice(0,6);
-      const right=opponent+' · '+(peer?.score??s.rival.score)+(done?' 分 已结束':
+      const right=s.error||opponent+' · '+(peer?.score??s.rival.score)+(done?' 分 已结束':
         s.mode==='async'||s.mode==='ghost'?' 分 回放':' 分');
       if($('leftLabel').textContent!==left)$('leftLabel').textContent=left;
       if($('rightLabel').textContent!==right)$('rightLabel').textContent=right;

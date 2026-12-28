@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#191750">
+<title>蛇蛇建筑学院｜《一条蛇的作品集》玩法与好友邀请</title>
+<meta name="description" content="《一条蛇的作品集》新生手册。手机滑动操控贪吃蛇，攒满 10 分拿学位帽，撞墙交出自己的建筑作品集。在线开房、同图比拼，或者发张扫码入学邀请卡给朋友。">
+<link rel="canonical" href="https://thegllrf.github.io/snake-skyline/guide.html">
+<link rel="icon" href="snake.svg">
+<meta property="og:type" content="website">
+<meta property="og:title" content="蛇蛇建筑学院｜新生手册与好友邀请">
+<meta property="og:description" content="别人熬夜画图，我撞墙交稿。打开手机就能玩的贪吃蛇。">
+<meta property="og:url" content="https://thegllrf.github.io/snake-skyline/guide.html">
+<meta property="og:image" content="https://thegllrf.github.io/snake-skyline/share.png">
+<meta property="og:image:alt" content="一条蛇的作品集 · 扫码入学邀请卡">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#181453;color:#151534;font:16px/1.7 "PingFang SC","Microsoft YaHei",sans-serif}
+body:before{content:"";position:fixed;inset:0;background:#181453 url(city.webp) center/cover;z-index:-1}
+main{max-width:784px;margin:clamp(12px,5vw,60px) auto;padding:0 10px}
+article{overflow:hidden;border:4px solid;border-radius:16px;background:#fff9e8;box-shadow:0 7px #151534,0 16px 40px #12083166}
+header{background:#4551d8;color:white;display:flex;align-items:center;gap:10px;border-bottom:4px solid #151534;padding:11px 5%}
+header span{margin-left:auto;font-weight:700;color:#fff4ac;font-size:14px}
+header img{width:38px;height:38px}
+h1,h2,p{margin:0}
+h1{font-size:clamp(18px,4vw,26px);letter-spacing:.04em;text-shadow:2px 2px #252579}
+section{padding:4% 5% 5%}
+h2{font-size:clamp(26px,5vw,40px);font-weight:900;letter-spacing:.02em;line-height:1.3;margin-bottom:8px}
+b{color:#3540ab}
+.actions{display:flex;gap:12px;margin:18px 0 22px}
+.actions>*{flex:1;text-align:center;border:3px solid #151534;border-radius:8px;box-shadow:0 4px #151534,inset 0 -4px #09105224;color:#151534;background:#a2f2d9;padding:10px 2px;cursor:pointer;touch-action:manipulation;text-decoration:none;font-family:inherit;font-size:clamp(15px,3vw,19px);font-weight:900;line-height:1.5}
+.actions a{background:#ffde48}
+.actions>*:active{transform:translateY(2px);box-shadow:0 2px #151534}
+a{color:#2c389c;text-underline-offset:3px;font-weight:800}
+a:hover,button:hover{filter:brightness(1.08)}
+a:focus-visible,button:focus-visible{outline:3px solid #ef4966;outline-offset:2px}
+details{border-block:2px dashed #a39e87;padding:10px 0}
+summary{font-weight:800;color:#2c389c;cursor:pointer}
+details img{width:100%;height:auto;display:block;margin:12px 0;border-radius:8px}
+#message:not(:empty){margin:-8px 0 14px;font-size:15px;overflow-wrap:anywhere;user-select:all;color:#293597}
+dl{margin:0}
+dt{margin-top:18px;font-weight:900;font-size:19px}
+dt span{font:900 16px Menlo,monospace;color:#424ecc;margin-right:10px}
+dd{margin:4px 0 0}
+footer{padding:12px 5%;display:flex;align-items:center;justify-content:space-between;background:#f2eace;font-size:14px;border-top:2px solid}
+h2 span{color:#3844be;display:inline-block}
+@media(max-width:460px){h2{font-size:clamp(26px,7.7vw,34px)}h2 span{display:block}}
+@media(max-width:380px){body{font-size:15px}header{gap:6px}header img{width:30px;height:30px}.actions{gap:8px}}
+</style>
+</head>
+<body>
+<main>
+<article>
+<header><img src="snake.svg" alt=""><h1>蛇蛇建筑学院</h1><span>新生手册</span></header>
+<section>
+<h2>别人熬夜画图，<span>我撞墙交稿。</span></h2>
+<p>欢迎来玩在线贪吃蛇<b>《一条蛇的作品集》</b>。你只管转弯。撞墙后，蛇走过的路线就会画进城市天际线，生成一张可以署名、保存和分享的建筑作品集。</p>
+<div class="actions"><a href="./">▶ 开始游戏</a><button id="copy" type="button" hidden>复制邀请语</button></div>
+<p id="message" role="status"></p>
+<details>
+<summary>展开扫码邀请卡，发给同学</summary>
+<a href="share.png"><img src="share.png" width="1200" height="630" loading="lazy" alt="蛇蛇建筑学院《一条蛇的作品集》扫码入学邀请卡"></a>
+<a href="share.png" download="蛇蛇建筑学院-邀请卡.png">保存邀请卡 ↓</a>　也可以长按图片保存。
+</details>
+<dl>
+<dt><span>01</span>几分能毕业？</dt>
+<dd>手机滑动或点十字键，电脑按方向键或 WASD。吃一个金色标志得 1 分，追上限时出现的老奶奶加 5 分。凑满 10 分戴上学位帽。别急着庆祝，撞到自己也得交图。</dd>
+<dt><span>02</span>怎么约朋友比一局？</dt>
+<dd>进<a href="./#battle">对战大厅</a>开房，把邀请链接发给朋友。两人准备好就开跑。时间对不上？选分时挑战，先跑一局，朋友七天内都能来挑战你的回放。</dd>
+<dt><span>03</span>今天画什么楼？</dt>
+<dd><a href="./#daily">每日设计竞赛</a>在北京时间零点换题。所有人拿同一张图，除了吃道具，还要按题目要求走线。想先练手，去<a href="./#practice">自由选题</a>，七道题随时能玩。</dd>
+<dt><span>04</span>交了图还能看吗？</dt>
+<dd>点首页「最高」能重开本机最近五局的结算页。想看别人的设计，点全球榜上的玩家名，或到<a href="./#expo">全球建筑双年展</a>给喜欢的作品投票。双年展每周一颁奖，学院的时间过得快。</dd>
+</dl>
+</section>
+<footer><a href="./">玩《一条蛇的作品集》</a><a href="https://github.com/Thegllrf/snake-skyline">GitHub ↗</a></footer>
+</article>
+</main>
+<script>
+if(location.protocol==='file:'){
+  for(const link of document.querySelectorAll('a[href^="./"]')){
+    link.href='https://thegllrf.github.io/snake-skyline/'+link.hash;
+  }
+}
+const invite='来蛇蛇建筑学院比一局《一条蛇的作品集》！别人熬夜画图，我撞墙交稿。https://thegllrf.github.io/snake-skyline/';
+const copy=document.getElementById('copy'),message=document.getElementById('message');
+copy.hidden=false;
+copy.onclick=async()=>{
+  try{
+    await navigator.clipboard.writeText(invite);
+    message.textContent='邀请语和游戏链接已复制，粘贴到聊天框就能发。';
+  }catch{
+    message.textContent=invite;
+    const range=document.createRange();
+    range.selectNodeContents(message);
+    const selection=window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+  }
+};
+</script>
+</body>
+</html>

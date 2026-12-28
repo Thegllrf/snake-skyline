@@ -4,39 +4,66 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#191750">
-<title>一条蛇的作品集 · Snake Skyline</title>
+<title>一条蛇的作品集｜蛇蛇建筑学院 · 在线贪吃蛇 Snake Skyline</title>
+<meta name="description" content="蛇蛇建筑学院的在线贪吃蛇《一条蛇的作品集》。拿到 10 分就毕业，撞墙后把走过的路线画进城市天际线。手机滑动就能玩，也能约好友联机、参加每日赛和全球建筑双年展。">
+<link rel="canonical" href="https://thegllrf.github.io/snake-skyline/">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:title" content="一条蛇的作品集｜蛇蛇建筑学院">
+<meta property="og:description" content="别人熬夜画图，我撞墙交稿。来一局贪吃蛇，看看你能盖出什么楼。">
+<meta property="og:url" content="https://thegllrf.github.io/snake-skyline/">
+<meta property="og:image" content="https://thegllrf.github.io/snake-skyline/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="蛇蛇建筑学院《一条蛇的作品集》贪吃蛇游戏邀请卡，扫码进入游戏">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "VideoGame",
+  "name": "一条蛇的作品集",
+  "alternateName": ["蛇蛇建筑学院", "Snake Skyline"],
+  "url": "https://thegllrf.github.io/snake-skyline/",
+  "image": "https://thegllrf.github.io/snake-skyline/share.png",
+  "description": "在线贪吃蛇游戏。每局结束时，把蛇的行走轨迹画进城市天际线，生成可以分享的建筑作品集。",
+  "inLanguage": "zh-CN",
+  "applicationCategory": "GameApplication",
+  "gamePlatform": "Web browser",
+  "isAccessibleForFree": true
+}
+</script>
 <link rel="icon" href="snake.svg">
 <link rel="preload" href="head.jpg" as="image">
-<link rel="stylesheet" href="style.css?v=12">
-<link rel="stylesheet" href="gallery.css?v=12">
-<script defer src="engine.js?v=12"></script>
-<script defer src="grandma.js?v=12"></script>
-<script defer src="chick.js?v=12"></script>
-<script defer src="sprites.js?v=12"></script>
-<link rel="stylesheet" href="bags.css?v=12">
-<script defer src="bags.js?v=12"></script>
-<link rel="stylesheet" href="trinkets.css?v=12">
-<script defer src="trinkets.js?v=12"></script>
-<script defer src="wardrobe.js?v=12"></script>
-<script defer src="portfolio.js?v=12"></script>
-<script defer src="ranking.js?v=12"></script>
-<link rel="stylesheet" href="duel.css?v=12">
-<script defer src="opponent.js?v=12"></script>
-<link rel="stylesheet" href="academy.css?v=12">
-<script defer src="academy.js?v=12"></script>
-<link rel="stylesheet" href="expo.css?v=12">
-<script defer src="expo.js?v=12"></script>
-<link rel="stylesheet" href="spectate.css?v=12">
-<script defer src="spectate.js?v=12"></script>
-<link rel="stylesheet" href="studio.css?v=12">
-<script defer src="studio.js?v=12"></script>
-<link rel="stylesheet" href="arena.css?v=12">
-<script defer src="arena.js?v=12"></script>
-<script defer src="duel.js?v=12"></script>
-<script defer src="idle.js?v=12"></script>
-<script defer src="finale.js?v=12"></script>
-<script defer src="play.js?v=12"></script>
-<script defer fetchpriority="low" src="architect.js?v=12"></script>
+<link rel="stylesheet" href="style.css?v=13">
+<link rel="stylesheet" href="gallery.css?v=13">
+<script defer src="engine.js?v=13"></script>
+<script defer src="grandma.js?v=13"></script>
+<script defer src="chick.js?v=13"></script>
+<script defer src="sprites.js?v=13"></script>
+<link rel="stylesheet" href="bags.css?v=13">
+<script defer src="bags.js?v=13"></script>
+<link rel="stylesheet" href="trinkets.css?v=13">
+<script defer src="trinkets.js?v=13"></script>
+<script defer src="wardrobe.js?v=13"></script>
+<script defer src="portfolio.js?v=13"></script>
+<script defer src="ranking.js?v=13"></script>
+<link rel="stylesheet" href="duel.css?v=13">
+<script defer src="opponent.js?v=13"></script>
+<link rel="stylesheet" href="academy.css?v=13">
+<script defer src="academy.js?v=13"></script>
+<link rel="stylesheet" href="expo.css?v=13">
+<script defer src="expo.js?v=13"></script>
+<link rel="stylesheet" href="spectate.css?v=13">
+<script defer src="spectate.js?v=13"></script>
+<link rel="stylesheet" href="studio.css?v=13">
+<script defer src="studio.js?v=13"></script>
+<link rel="stylesheet" href="arena.css?v=13">
+<script defer src="arena.js?v=13"></script>
+<script defer src="duel.js?v=13"></script>
+<script defer src="idle.js?v=13"></script>
+<script defer src="finale.js?v=13"></script>
+<script defer src="play.js?v=13"></script>
+<script defer fetchpriority="low" src="architect.js?v=13"></script>
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" class="defs" aria-hidden="true">
@@ -108,7 +135,7 @@
   <button data-dir="left" aria-label="向左">◀</button><button data-dir="up" aria-label="向上">▲</button>
   <button data-dir="down" aria-label="向下">▼</button><button data-dir="right" aria-label="向右">▶</button>
 </nav>
-<a class="repo" href="https://github.com/Thegllrf/snake-skyline" target="_blank" rel="noopener">THEGLLRF &nbsp; / &nbsp; SNAKE SKYLINE &nbsp; ↗</a>
+<nav class="repo" aria-label="游戏介绍与源码"><a href="guide.html" target="_blank" rel="noopener">蛇蛇建筑学院 · 玩法与邀请</a>　/　<a href="https://github.com/Thegllrf/snake-skyline" target="_blank" rel="noopener">GITHUB ↗</a></nav>
 <div id="curtain" hidden>
   <section id="panel" role="dialog" aria-modal="true" aria-labelledby="panelTitle">
     <div class="panelBar"><h2 id="panelTitle"></h2><button id="dismiss" aria-label="关闭"><svg><use href="#close"/></svg></button></div>

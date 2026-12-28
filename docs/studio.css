@@ -1,5 +1,5 @@
 #draftStage{position:absolute;inset:0}
-#board.drafting #draftStage{inset:0 auto 0 50%;width:88.235294%;transform:translateX(-50%) rotate(var(--spin,0deg));transform-origin:center}
+#board.drafting #draftStage{margin-inline:auto;width:88.235294%;transform:rotate(var(--spin,0deg));transform-origin:center}
 @media(prefers-reduced-motion:no-preference){#board.drafting #draftStage{transition:transform .52s cubic-bezier(.33,0,.16,1)}}
 #board.drafting{background:repeating-linear-gradient(45deg,#373573 0 8px,#2e2d5e 8px 16px)}
 #home #choices{top:74%}
@@ -53,7 +53,8 @@
 #topicList b,#topicList small{display:block}
 #topicList small{color:#565377;font-size:12px}
 #topicList span{color:var(--topic);font-size:13px;white-space:nowrap}
-#themeNow{color:#373487;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;font-size:13px}
+#themeNow{display:flex;align-items:center;gap:4px;min-width:0;color:#373487;white-space:nowrap;font-size:13px}
+#themeNow span{overflow:hidden;text-overflow:ellipsis}
 footer:has(#themeNow:not([hidden])) :is(.keys,.finger){display:none}
 footer:has(#themeNow:not([hidden])) #bonusClock{flex:none;font-size:11px;padding-inline:4px}
 #wardrobe[data-bags]{position:relative}
@@ -65,3 +66,17 @@ footer:has(#themeNow:not([hidden])) #bonusClock{flex:none;font-size:11px;padding
 }
 #earnedBag{display:block;margin:-7px auto 5px;color:#804116;font-size:13px;height:27px}
 #panel[data-view=end]:has(#earnedBag) #shareInfo:empty{min-height:9px}
+/* On short screens, put live controls next to the score without shrinking
+   the playing field. The two-line status takes the place of the progress bar. */
+@media(orientation:landscape) and (max-height:520px),(orientation:portrait) and (max-height:632px){
+ .inside:has(#pause:not([hidden])){display:grid;grid-template-columns:minmax(0,1fr) 38px;align-items:center}
+ #matchLabels,#arena{grid-column:1/-1}
+ .inside:has(#pause:not([hidden])) #hud{gap:6px;padding:0}
+ .inside:has(#pause:not([hidden])) .milestone>svg{display:none}
+ footer:has(#pause:not([hidden])){display:grid;grid-area:1/2;grid-template-columns:minmax(0,1fr) 38px;height:auto;gap:0;justify-items:end}
+ footer :is(.finger,.keys){display:none}
+ #pause{grid-area:1/2/3/3;width:36px;font-size:0;gap:0;color:#373487;background:#e4dffd;border-radius:7px}
+ .inside:has(:is(#themeNow,#bonusClock):not([hidden])){grid-template-columns:auto minmax(0,1fr)}
+ .inside:has(:is(#themeNow,#bonusClock):not([hidden])) .milestone{display:none}
+ #themeNow,#bonusClock{max-width:100%;font-size:11px;line-height:15px;padding:0 4px;white-space:nowrap}
+}

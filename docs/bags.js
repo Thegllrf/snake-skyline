@@ -117,6 +117,8 @@
     const info=el('div','bagTip','已收入换装 · '+item.name);info.setAttribute('role','status');
     const actions=el('div','bagRow');
     const save=button('','保存通知书',()=>{
+      if(save.disabled)return;
+      save.disabled=true;setTimeout(()=>{save.disabled=false},800);
       const a=document.createElement('a');a.download='snake-'+item.id+'.png';a.href=url;
       div.append(a);a.click();a.remove();info.textContent='手机也可以长按通知书保存。';
     });
@@ -143,7 +145,7 @@
     if(url)actions.append(save);
     actions.append(share);
     const more=el('div','bagRow');
-    more.append(button('plain','复制链接',copy),button('plain','去练习 →',()=>io.practice(item.metric)),
+    more.append(button('plain','复制链接',copy),button('plain','去练习 →',e=>io.practice(item.metric,e)),
       button('plain',count()?'再拆一袋':'看收藏',()=>shelf(root)));
     div.append(url?image:el('p','',image.alt),info,actions,more);
     root.replaceChildren(div);

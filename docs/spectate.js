@@ -73,9 +73,13 @@
     let page=0,timer,frame,cooldown;
     const requests=new Set();
     const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+    function stopPainting(){
+      cancelAnimationFrame(frame);
+      frame=null;
+    }
     function stop(){
       page++;
-      clearTimeout(timer);clearTimeout(cooldown);cancelAnimationFrame(frame);
+      clearTimeout(timer);clearTimeout(cooldown);stopPainting();
       for(const controller of requests)controller.abort();
       clear();
     }
@@ -148,7 +152,7 @@
         '<div id="standNote" role="status" class="standHint">只看比赛，不占玩家席位。每 3 秒可发送一次。</div>');
       const pair=$('standPair'),score=$('standScore'),send=$('standSend'),note=$('standNote');
       $('standBack').onclick=directory;
-      let r,scenes={},lastPaint=0,locked=false,done=false;
+      let r,scenes={},lastPaint=0,locked=false,done=false,offline=false;
       function paint(now){
         if(page!==token || !pair.isConnected)return;
         if(r && (reduced.matches || now-lastPaint>=30) && !document.hidden){
@@ -158,7 +162,7 @@
         frame=done || reduced.matches?null:requestAnimationFrame(paint);
       }
       async function cheer(kind){
-        if(!r || locked || done)return;
+        if(!r || locked || done || offline)return;
         locked=send.disabled=true;
         const round=r.round;
         note.textContent='发送中…';
@@ -173,7 +177,7 @@
             e.message==='playing'?'本场选手不能给自己发弹幕。':'没发出去，请稍后重试。';
         }finally{
           if(page===token && r.round===round)cooldown=setTimeout(()=>{
-            locked=false;send.disabled=done;
+            locked=false;send.disabled=done||offline;
             note.textContent='只看比赛，不占玩家席位。每 3 秒可发送一次。';
           },3000);
         }
@@ -198,7 +202,7 @@
             scenes={a:{},b:{}};
             note.textContent='只看比赛，不占玩家席位。每 3 秒可发送一次。';
           }
-          r=next;
+          r=next;offline=false;
           const title=r.title+' · 第 '+r.round+' 局';
           if($('standTitle').textContent!==title)$('standTitle').textContent=title;
           for(const id of ['a','b']){
@@ -214,19 +218,20 @@
           if(score.textContent!==status)score.textContent=status;
           receive(r,pair);
           if(done){
-            cancelAnimationFrame(frame);
+            stopPainting();
             for(const id of ['a','b'])render(scenes[id],$('standBoard'+id),r[id],null,performance.now(),true);
-          }else if(!frame){
+          }else if(frame==null){
             frame=requestAnimationFrame(paint);
           }
-          if(done)frame=null;
           delay=done?1900:Math.max(170,590-(performance.now()-sent));
         }catch(e){
           if(page!==token)return;
+          stopPainting();
+          offline=send.disabled=true;
           if(e.message==='missing'){
-            done=send.disabled=true;
+            done=true;
             score.textContent='本场已散场，换一场看看吧。';
-            cancelAnimationFrame(frame);return;
+            return;
           }
           score.textContent='信号不稳，正在重新连接…';
           delay=1450;

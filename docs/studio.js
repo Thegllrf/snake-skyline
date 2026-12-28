@@ -12,6 +12,7 @@
       const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),7000);
       try{
         const response=await fetch(endpoint,{method:'POST',signal:ctrl.signal,credentials:'omit',referrerPolicy:'no-referrer',
+          keepalive:action==='club'&&fields.op==='vote'&&!fields.ready,
           body:JSON.stringify({action,key:playerKey(),...fields}),cache:'no-store'});
         const data=await response.json();
         if(!response.ok)throw new Error(errors[data.error]||'连接不稳，请重试。');
@@ -20,7 +21,7 @@
       finally{clearTimeout(timer);}
     }
     const themes=Array.from({length:7},(_,i)=>SnakeGame.brief('2024-01-0'+(i+1)));
-    function practice(metric){
+    function practice(metric,opener){
       panel('practice','自由选题','返回每日赛',`
         <p class="dayNote">七题随时开练，成绩只记在这台设备。正式排名和每日称号请参加当天竞赛。</p>
         <div id="topicList"></div>`);
@@ -32,7 +33,12 @@
         const line=el('div','');
         line.append(el('b',t.title),el('small',t.rule));
         b.append(line,el('span',best===null?'挑战 →':'最佳 '+best+' 分'));
-        b.onclick=()=>play(t,true);
+        b.onclick=e=>{
+          // Ignore a second tap where the button that opened this list just was.
+          if(opener?.detail&&e.detail&&e.timeStamp-opener.timeStamp<320&&
+            Math.hypot(e.clientX-opener.clientX,e.clientY-opener.clientY)<32)return;
+          play(t,true);
+        };
         $('topicList').append(b);
       }
     }
@@ -46,7 +52,7 @@
     }
     function daily(){
       panel('daily','每日设计竞赛','返回首页',`
-        <section id="brief"><span id="briefDate">今日命题</span><h3 id="briefName">正在收图…</h3>
+        <section id="brief"><span id="briefDate">今日命题</span><h3 id="briefName"></h3>
         <div id="briefStory"></div><b id="briefRule"></b></section>
         <div id="dailyModes"><button class="primary" id="enterDaily" disabled>参加今日竞赛</button><button id="freeChoice">自由选题</button></div>
         <div class="dayNote">全球同图 · 可重试 · 仅保留最高竞赛分<br>北京时间 00:00 换题，同分按先交图者获奖。</div>
@@ -55,11 +61,15 @@
         <div class="dayBar">今日榜单 <button id="refreshDaily" class="plain">刷新</button></div>
         <div id="dayRows"></div><button id="withdrawDaily" hidden>撤下我的每日赛作品</button>`);
       const status=$('dayStatus'),rows=$('dayRows'),start=$('enterDaily'),off=$('withdrawDaily');
-      $('freeChoice').onclick=()=>practice();
-      let fetching=false;
+      $('freeChoice').onclick=e=>practice(null,e);
+      let fetching=false,loaded=false;
       async function load(action='today'){
         if(fetching)return;
         fetching=true;
+        if(!loaded){
+          $('briefName').textContent='正在获取今日命题…';
+          start.disabled=true;status.textContent='';
+        }
         try{
           const {brief,mine,rows:list,winner,prior}=await post(action);
           if(!rows.isConnected)return;
@@ -72,10 +82,10 @@
           for(let i=0;i<7;i++){
             const date=new Date(Date.parse(brief.day+'T00:00Z')+i*86400000).toISOString().slice(0,10);
             const topic=SnakeGame.brief(date);
-            const line=el('button','');line.onclick=()=>practice(topic.metric);line.append(el('small',date.slice(5)),el('b',topic.title),el('span',topic.rule));
+            const line=el('button','');line.onclick=e=>practice(topic.metric,e);line.append(el('small',date.slice(5)),el('b',topic.title),el('span',topic.rule));
             week.append(line);
           }
-          start.disabled=false;start.onclick=()=>play(brief);
+          loaded=true;start.disabled=false;start.textContent='参加今日竞赛';start.onclick=()=>play(brief);
           status.textContent=mine?'我的作品 · '+mine.points+' 分 · 第 '+mine.rank+' 名':'';
           off.hidden=!mine&&!prior;
           const prev=$('yesterday');prev.replaceChildren();
@@ -99,7 +109,14 @@
             line.append(el('span','#'+rank),el('bdi',row.name),el('span',row.points+' 分'));rows.append(line);
           });
           if(!list.length)rows.textContent='今天还没人交图，第一名等你来。';
-        }catch(e){if(status.isConnected)status.textContent=e.message;}
+        }catch(e){
+          if(!status.isConnected)return;
+          status.textContent=e.message;
+          if(!loaded){
+            $('briefName').textContent='暂未取得今日命题';
+            start.disabled=false;start.textContent='重新获取命题';start.onclick=()=>load();
+          }
+        }
         finally{fetching=false;}
       }
       $('refreshDaily').onclick=()=>load();
@@ -156,25 +173,37 @@
         <p>与一位授权公开走法的榜上玩家同图开跑。超过对方的最终分，解锁「猎榜人」。</p>
         <div id="ghosts">正在寻找对手…</div><button id="hideGhost" hidden>撤下我的回放</button>
         <p class="dayNote">想当擂主？用单人局刷新全球榜后，在结算页点「开放悬赏」。可随时撤下。</p>`);
-      const list=$('ghosts');
+      const list=$('ghosts'),hide=$('hideGhost');
       try{
         const {rows,mine}=await post('ghosts');
         if(!list.isConnected)return;
-        list.textContent='';$('hideGhost').hidden=!mine;
-        $('hideGhost').onclick=async()=>{try{await post('hideGhost');if(list.isConnected)ghosts();}catch(e){list.textContent=e.message;}};
+        list.textContent='';hide.hidden=!mine;
+        hide.onclick=async()=>{
+          hide.disabled=true;
+          try{await post('hideGhost');if(list.isConnected)ghosts();}
+          catch(e){hide.disabled=false;hide.textContent='撤下失败，点此重试';}
+        };
+        const message=el('div','');
+        message.setAttribute('role','status');
         for(const p of rows.filter(p=>!p.me)){
-          const button=el('button',p.name+' · '+p.score+' 分');
-          button.append(el('b','挑战 →'));list.append(button);
+          const button=el('button',p.name+' · '+p.score+' 分'),label=el('b','挑战 →');
+          button.append(label);list.append(button);
           button.onclick=async()=>{
-            button.disabled=true;
+            message.remove();label.textContent='加载中…';button.disabled=true;
             try{
               const rival=await post('ghost',{work:p.work});
               if(list.isConnected&&!duel.ghost(rival))throw new Error('回放无法读取');
-            }catch(e){button.textContent=e.message;}
+            }catch(e){
+              button.disabled=false;label.textContent='重试 →';
+              message.textContent=e.message;button.after(message);
+            }
           };
         }
         if(!list.childElementCount)list.textContent='暂时没有其他擂主。';
-      }catch(e){list.textContent=e.message;}
+      }catch(e){
+        const retry=el('button','重新寻找对手');
+        retry.onclick=ghosts;list.replaceChildren(e.message,retry);
+      }
     }
     function offerGhost(g,root){
       if(g.rules!==2||g.race||g.daily||!g.score||!root?.isConnected||root.querySelector('#offerGhost'))return;
@@ -183,7 +212,7 @@
         if(!confirm('允许其他玩家读取这局的随机种子和每一步走法来挑战你？可在「特别对战 → 悬赏」撤下。'))return;
         const {cols,rows,seed,moves,score,rules}=g;button.disabled=true;
         try{await post('publishGhost',{game:{cols,rows,seed,moves,score,rules}});button.textContent='已开放悬赏';}
-        catch(e){button.disabled=false;$('entryHint').textContent=e.message;}
+        catch(e){button.disabled=false;if(root.isConnected)$('entryHint').textContent=e.message;}
       };
       root.append(button);
     }

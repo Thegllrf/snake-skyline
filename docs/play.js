@@ -73,7 +73,7 @@
   $('expoBtn').onclick=()=>expo.open();
   $('clientBtn').onclick=studio.client;
   $('academyBtn').onclick=()=>Academy.open();
-  let turnHold=0;
+  let rotationUntil=0, pauseTapAfter=0;
   const music=new Audio();
   music.preload='none';
   music.loop=true;
@@ -121,7 +121,7 @@
   }
   function fitBoard() {
     const style = document.documentElement.style;
-    turnHold=0;
+    rotationUntil=0;
     $('board').classList.toggle('drafting',game.revision!=null);
     $('draftStage').style.setProperty('--spin','0deg');
     style.setProperty('--ratio', game.cols + '/' + game.rows);
@@ -187,14 +187,18 @@
     const topic=game.daily||game.practice,now=$('themeNow');
     now.hidden=!topic||game.state!=='playing';
     if(!now.hidden){
-      const value=topic.title+'  +'+game.designBonus(topic.metric);
-      if(value!==now.textContent)now.textContent=value;
+      const points=' +'+game.designBonus(topic.metric);
+      if(now.textContent!==topic.title+points){
+        const title=document.createElement('span');
+        title.textContent=topic.title;
+        now.replaceChildren(title,points);
+      }
     }
     const bonus=duel.bonus(game), clock=$('bonusClock');
     clock.hidden=!bonus||game.state!=='playing';
     if(!clock.hidden){
       const seconds=Math.ceil(bonus.remaining/1000);
-      const label='老奶奶 +5 分 · '+seconds+' 秒';
+      const label='老奶奶 +5 · '+seconds+'秒';
       if(clock.textContent!==label)clock.textContent=label;
       clock.classList.toggle('urgent',seconds<=3);
     }
@@ -238,7 +242,8 @@
     panel('pause','游戏暂停','继续游戏','<p class="big">当前得分　<strong>'+two(game.score)+'</strong></p>','回到首页');
   }
   function resume() {
-    hide(); game.resume(); hud();schedule(duel.live?180:140);
+    hide(); game.resume(); hud();
+    launch(Math.max(duel.live?180:140,rotationUntil-performance.now()));
   }
   function closePanel() {
     if(ending)return;
@@ -260,7 +265,7 @@
     if(game.state==='playing') pause();
     if(type==='global') return ranks.showGlobal();
     if (type==='help') {
-      panel(type, '玩法说明', '知道了', '<p>用方向键、WASD、手机十字键或滑动转向。撞墙或咬到自己就结束，不能原地掉头。</p><p>吃到一个金色标志得 1 分，卡通身体长一格。差 1 分毕业时，标志变成毕业证。满 10 分自动戴上学位帽。</p><p>第 8 步出现限时老奶奶，10 秒内追上她加 5 分。退场 17 秒后再来，暂停不计时。</p><p>空格键或轻点棋盘暂停。实时联机中，对手不跟着暂停。两人同时追同一位老奶奶，服务器先确认的玩家拿走 5 分。</p><p>网页版得 1 分就能留名上榜。上榜后作品图会带上排名。点“一键分享”发图，点“最高”可重开最近 5 局的结算页，补录成绩。</p>');
+      panel(type, '玩法说明', '知道了', '<p>用方向键、WASD、手机十字键或滑动转向。撞墙或咬到自己就结束，不能原地掉头。</p><p>吃到一个金色标志得 1 分，卡通身体长一格。差 1 分毕业时，标志变成毕业证。满 10 分自动戴上学位帽。</p><p>第 8 步出现限时老奶奶，10 秒内追上她加 5 分。退场 17 秒后再来，暂停不计时。</p><p>空格键或轻点棋盘暂停。实时联机中，对手不跟着暂停。两人同时追同一位老奶奶，服务器先确认的玩家拿走 5 分。</p><p>网页版得 1 分就能留名上榜。上榜后作品图会带上排名。点“一键分享”发图，点“最高”可重开最近 5 局的结算页，补录成绩。</p><p><a href="guide.html" target="_blank" rel="noopener">蛇蛇建筑学院 · 查看玩法与扫码邀请卡 ↗</a></p>');
     } else {
       const list=history.map((entry,i)=>{
         const date=new Date(entry.time), stamp=[date.getMonth()+1,date.getDate()].map(two).join('/')+' '+[date.getHours(),date.getMinutes()].map(two).join(':');
@@ -308,6 +313,11 @@
          <div id="shareInfo" role="status"></div>
        </section>`,'全球榜');
     duel.summary();
+    if(game.bounty&&!duel.active){
+      const {score,name}=game.bounty;
+      const verdict=game.score>score?'你赢了！':game.score===score?'平局':'惜败！';
+      $('matchResult').textContent=verdict+'　你 '+game.score+' ∶ '+score+' '+name;
+    }
     // A browser can reject a large canvas allocation. Ranking doesn't need a PNG.
     let paint;
     function preview(...args){
@@ -343,7 +353,7 @@
       protectUntil=performance.now()+750;result();return;
     }
     beep(240,670,.17);
-    schedule(duel.live?180:115);
+    launch(duel.live?180:115);
   }
   function start() {
     if(ending)return;
@@ -356,7 +366,7 @@
     unlock(); hide(); message('',0);
     if (game.state!=='ready') newBoard();
     game.start(); startBest=best; before=null; particles=[];
-    beep(240,670,.17); hud(); schedule(115);
+    beep(240,670,.17); hud(); launch(115);
   }
   $('action').onclick=()=>{
     if(activePanel==='end')start();else closePanel();
@@ -378,15 +388,27 @@
   $('ranking').onclick=()=>show('global');
   $('help').onclick=()=>show('help');
   $('pause').onclick=()=>{if(!activePanel)pause();};
-  // The last turn often lands on the new dialog. Never discard a score on
-  // backdrop taps, and absorb a short burst of touch input over the buttons.
-  $('curtain').onclick=e=>{if(e.target===$('curtain') && activePanel!=='end')closePanel();};
-  $('curtain').addEventListener('click',e=>{
-    if(activePanel!=='end'||performance.now()>=protectUntil||!e.target.closest('#action,#second,#dismiss,#rematch'))return;
-    if(e.pointerType==='touch'||e.sourceCapabilities?.firesTouchEvents||matchMedia('(pointer:coarse)').matches){
-      e.preventDefault();e.stopImmediatePropagation();
+  const curtain=$('curtain');
+  curtain.onclick=e=>{
+    if(e.target===curtain&&!['end','room','club','rematch'].includes(activePanel))closePanel();
+  };
+  // The right arrow can land directly on Publish. Remember touches that
+  // started during the grace period even if the finger lifts later.
+  let blockedTap=false;
+  function guardResult(e){
+    if(activePanel!=='end')return;
+    if(e.pointerType==='touch'||e.sourceCapabilities?.firesTouchEvents||
+       (!e.pointerType&&e.detail&&matchMedia('(pointer:coarse)').matches)){
+      const early=performance.now()<protectUntil;
+      if(e.type==='pointerdown')blockedTap=early;
+      if(early||blockedTap){
+        e.preventDefault();e.stopImmediatePropagation();
+      }
+      if(e.type==='click')blockedTap=false;
     }
-  },true);
+  }
+  curtain.addEventListener('pointerdown',guardResult,true);
+  curtain.addEventListener('click',guardResult,true);
   $('fullscreen').onclick=async()=>{
     try {
       if (document.fullscreenElement) await document.exitFullscreen();
@@ -405,7 +427,7 @@
     if(activePanel||ending) return;
     if(game.state==='ready') start();
     if(game.revision!=null){
-      if(performance.now()<turnHold)return;
+      // Queue turns against the destination orientation throughout the spin.
       const order=['up','right','down','left'];
       dir=order[(order.indexOf(dir)-game.revision%4+4)%4];
     }
@@ -478,24 +500,28 @@
   canvas.onpointerdown=e=>{
     if(!e.isPrimary) return;
     canvas.setPointerCapture(e.pointerId);
-    finger={x:e.clientX,y:e.clientY,turned:false};
+    finger={x:e.clientX,y:e.clientY,canPause:performance.now()>=pauseTapAfter};
   };
   canvas.onpointermove=e=>{
     if(!finger||!e.isPrimary) return;
     const dx=e.clientX-finger.x, dy=e.clientY-finger.y;
     if(Math.max(Math.abs(dx),Math.abs(dy))<9)return;
     steer(Math.abs(dx)>Math.abs(dy)?(dx<0?'left':'right'):(dy<0?'up':'down'));
-    finger={x:e.clientX,y:e.clientY,turned:true};
+    finger={x:e.clientX,y:e.clientY,canPause:false};
   };
   canvas.onpointerup=e=>{
     if(!e.isPrimary)return;
-    if(finger&&!finger.turned&&game.state==='playing') pause();
+    if(finger?.canPause&&game.state==='playing')pause();
     finger=null;
   };
   canvas.onpointercancel=()=>finger=null;
   document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();});
   window.addEventListener('blur',pause);
 
+  function launch(delay){
+    pauseTapAfter=performance.now()+320;
+    schedule(delay);
+  }
   function schedule(delay) {
     lean=null;deadline=nextTick=performance.now()+delay;
   }
@@ -528,7 +554,7 @@
       game.revision++;game.queue.length=0;
       $('draftStage').style.setProperty('--spin',(90*game.revision)+'deg');
       message(['甲方说，这版再转 90°','国际化的方向找到了','还是第一版好'][game.revision%3],1350);
-      turnHold=performance.now()+620;before=null;lean=null;schedule(1100);
+      before=null;schedule(1100);rotationUntil=nextTick;
     }
     if(event!=='move') {
       hud(); burst(game.snake[0],promoted||event==='bonus');
@@ -613,17 +639,7 @@
       splashPainted=splash;
     }
     ctx.clearRect(0,0,width,height);
-    if(!splash){
-      const theme=game.daily||game.practice;
-      if(theme){
-        scene.fillStyle=theme.color+'44';scene.fillRect(0,0,width,height);
-        if(theme.metric==='edge'){
-          scene.strokeStyle='#64f9ec35';scene.lineWidth=grid;
-          scene.strokeRect(grid/2,grid/2,width-grid,height-grid);scene.lineWidth=1;
-        }
-      }
-      return;
-    }
+    if(!splash)return;
     for(const [x,y,r] of [[.08,.19,1.2],[.89,.35,1.4],[.12,.67,.9],[.84,.73,1.1],[.23,.79,.8],[.39,.39,.68],[.7,.39,.6],[.51,.89,.65],[.935,.59,.65],[.21,.08,.6]]){
       const a=(1+.23*Math.sin(t*.003+x*11))*r*Math.min(2.7,width/200);
       ctx.fillStyle=y>.6||x<.1?'#ffdd76':'#b3adff';

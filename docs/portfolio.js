@@ -182,7 +182,7 @@
     qr.forEach((row,y)=>[...row].forEach((bit,x)=>{
       if(bit==='1')rect(839+x*6,1065+y*6,6,6,ink);
     }));
-    label('扫码入学',926,1300,30,blue,230,sans,900,'center');
+    label('蛇蛇建筑学院',926,1300,30,blue,230,sans,900,'center');
 
     const out=document.createElement('canvas');
     out.width=base.width;out.height=base.height;
