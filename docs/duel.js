@@ -2,7 +2,8 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const endpoint='https://snake-skyline-scores.handymedal256.chatgpt.site/api/rooms';
-  const base='https://thegllrf.github.io/snake-skyline/?v=11';
+  const base='https://thegllrf.github.io/snake-skyline/?v=12';
+  const tier=n=>window.Academy?' · '+window.Academy.tier(n):'';
   const directions={u:'up',d:'down',r:'right',l:'left'};
   const liveStep=180;
   const errors={invalid:'请填 8 位房号。',name:'昵称用 1–12 个字，以文字或数字开头。',
@@ -42,8 +43,10 @@
       key=Array.from(crypto.getRandomValues(new Uint8Array(32)),n=>n.toString(16).padStart(2,'0')).join('');
       save('roomKey',key);
     }
-    let session=null,epoch=0,clock;
+    let session=null,epoch=0,clock,leaveStands,lastRating;
     function clear(){
+      leaveStands?.();leaveStands=null;
+      window.Stands?.clear();
       const old=session;
       if(old?.waiting&&old.mode==='live'&&(old.r[old.r.side].ready||old.voting)){
         post({action:old.r.start===null?'ready':'rematch',code:old.r.code,round:old.r.round,ready:false}).catch(()=>{});
@@ -62,6 +65,10 @@
           signal:controller.signal,referrerPolicy:'no-referrer',credentials:'omit',cache:'no-store'});
         const r=await response.json();
         if(!response.ok)throw new Error(r.error);
+        const rating=r.ratings?.[r.side]?.rating;
+        if(Number.isFinite(rating)&&lastRating!==rating&&window.Academy){
+          window.Academy.rating(rating);lastRating=rating;
+        }
         return r;
       } finally {clearTimeout(timeout);}
     }
@@ -75,8 +82,10 @@
             <input id="roomName" aria-label="你的玩家 ID" autocomplete="off" maxlength="12" placeholder="玩家 ID，最多 12 字">
             <button id="quickMatch" data-directory disabled>快速匹配</button>
           </div>
-          <div class="roomTip" data-directory>快速匹配会加入无密码的公开房，没人时用你的 ID 开公开房。</div>
-          <div class="zoneLabel" data-directory><span>公开房间</span><button id="reloadRooms" class="plain">刷新</button></div>
+          <label class="roomWear"><input id="showBadge" type="checkbox"><span id="badgeText"></span></label>
+          <div class="roomTip" data-directory>快速匹配会加入或创建无密码的公开房，其他人可观战、发弹幕和送免费礼物。</div>
+          <div class="zoneLabel" data-directory><span>公开房间</span><button id="reloadRooms" class="plain">刷新</button>
+            <button id="watchLive"><i></i> 观战大厅</button></div>
           <div data-directory id="roomList" aria-live="polite">正在找对手…</div>
           <form class="fields" id="joinForm">
             <input id="joinCode" aria-label="房号" placeholder="输入 8 位房号" autocomplete="off" autocapitalize="characters" maxlength="8">
@@ -94,16 +103,18 @@
             <button id="createPublic" data-directory disabled>开公开房</button>
             <button id="createLive">开私密房</button>
           </div>
-          <div class="roomTip" data-directory>公开房展示房间名和房主 ID。私密房仅凭房号或链接进入。请用临时密码。</div>
+          <div class="roomTip" data-directory>公开房展示房间名和房主 ID，无密码时双方 ID、比分和棋盘可供观战。加锁房、私密房不可观战。请用临时密码。</div>
           ${last?.expires>Date.now()?'<button id="rejoin"></button>':''}`}
           <div class="twoModes">
             <button id="versusAI" class="mode"><span>AI 建筑师<small>训练 ${window.Architect?.episodes??'…'} 局 · 同步比拼</small></span></button>
             ${offline?'':'<button id="createAsync" class="mode"><span>分时挑战<small>先跑一局，再发回放</small></span></button>'}
           </div>
+          <button id="extraBattle">特别对战</button>
           ${offline?'':'<div class="roomTip">同房可见双方 ID 和走法。实时房 2 小时，分时房 7 天。上榜另行提交。</div>'}
         </div>`);
       const bot=$('versusAI');
       bot.onclick=ai;
+      $('extraBattle').onclick=()=>window.Arena.open();
       if(!window.Architect){
         const script=document.querySelector('script[src*="architect.js"]');
         const refresh=()=>{
@@ -119,6 +130,9 @@
         script?.addEventListener('load',refresh,{once:true});
       }
       if(offline)return;
+      const worn=window.Academy?.title()||'';
+      $('showBadge').disabled=!worn;
+      $('badgeText').textContent=worn?'向房内对手展示称号「'+worn+'」':'佩戴成就称号后，可选择向对手展示';
       $('roomName').value=read('roomName',read('nickname',''))||'蛇同学'+Math.floor(Math.random()*900+100);
       $('joinCode').value=code;
       if(code)$('roomHint').textContent='收到邀请！确认昵称后点「加入房间」。';
@@ -190,9 +204,10 @@
         }
         unlock();setBusy(true);clearTimeout(listTimer);listing++;
         const name=$('roomName').value.trim().normalize('NFKC');
-        const join=(room,password='',fromList=false)=>post({action:'join',name,code:room,password,listed:fromList});
+        const badge=$('showBadge').checked?worn:'';
+        const join=(room,password='',fromList=false)=>post({action:'join',name,code:room,password,listed:fromList,spectate:true,badge});
         const create=(mode,listed=false,title='',password='')=>post({
-          action:'create',mode,name,lobby:mode==='live',listed,title,password
+          action:'create',mode,name,lobby:mode==='live',listed,title,password,spectate:true,badge
         });
         hint.textContent=type==='quick'?'正在寻找对手…':'正在连接房间…';
         let sent=performance.now();
@@ -232,6 +247,10 @@
         }
       }
       $('reloadRooms').onclick=loadRooms;
+      $('watchLive').onclick=()=>{
+        clearTimeout(listTimer);clear();
+        leaveStands=window.Stands.open(panel,key);
+      };
       $('quickMatch').onclick=()=>enter('quick');
       $('createPublic').onclick=()=>enter('live','',true);
       $('createLive').onclick=()=>enter('live');
@@ -296,27 +315,35 @@
       panel('rematch',live?(s.r.title||'实时联机'):'分时挑战','退出房间',
         '<div id="invite"></div><div id="roundTitle"></div>'+
         '<div id="seats"><div id="seatA"></div><div id="seatB"></div></div>'+
-        '<p id="readyHint" role="status"></p><button id="ready">准备再战</button>');
+        '<button id="roomBadge" class="plain" hidden></button><p id="readyHint" role="status"></p><button id="ready">准备再战</button>');
       invite(s);
       const button=$('ready'),hint=$('readyHint');
-      let busy=false,queued=requestReady,pendingVote;
+      const badgeButton=$('roomBadge'),worn=window.Academy?.title()||'';
+      let busy=false,queued=requestReady,pendingVote,pendingBadge;
       function paint(){
         const r=s.r,finished=r.a.done&&r.b?.done,me=r[side];
-        $('roundTitle').textContent=(live?(r.listed?'公开房':'私密房')+(r.locked?' · 已上锁':'')+' · ':'')+'第 '+round+' 局'+(finished?' · 已结束':'');
+        $('roundTitle').textContent=(live?(r.listed?'公开房':'私密房')+(r.locked?' · 已上锁':r.watchable?' · 可观战':'')+' · ':'')+'第 '+round+' 局'+(finished?' · 已结束':'');
         for(const id of ['a','b']){
           const seat=$(id==='a'?'seatA':'seatB'),p=r[id];
           const name=document.createElement('bdi'),badge=document.createElement('span');
           name.textContent=p?(id===side?'你 · ':'')+p.name:'等待玩家加入';
           const rating=r.ratings?.[id];
           if(p){
+            if(p.badge){
+              const tag=document.createElement('small');
+              tag.className='roomMedal';tag.textContent='✦ '+p.badge;
+              name.append(tag);
+            }
             const small=document.createElement('small');
-            small.textContent=(id==='a'?'房主':'挑战者')+(rating?' · Elo '+rating.rating:'');
+            small.textContent=(id==='a'?'房主':'挑战者')+(rating?' · Elo '+rating.rating+tier(rating.rating):'');
             name.append(small);
           }
           badge.textContent=!p?'空席':p.ready?'已准备':initial?'未准备':p.done?p.score+' 分':!live&&id==='b'&&!r.a.done?'等待回放':'进行中';
           seat.classList.toggle('prepared',!!p?.ready);
           seat.replaceChildren(name,badge);
         }
+        badgeButton.hidden=!me.badge&&!worn;
+        badgeButton.textContent=me.badge?'隐藏我的称号':'展示「'+worn+'」';
         button.hidden=!initial&&!finished;
         button.disabled=busy;
         button.textContent=me.ready?'取消准备':initial?'准备':'准备再战';
@@ -332,17 +359,19 @@
           me.ready?(live?'等对手准备，双方就绪后自动倒计时。准备保留 2 分钟。':'等对手准备，下一局依然由房主先跑。'):
           (r[s.peer].ready?'对手已准备！':'双方准备后，')+(live?'倒计时开第 '+(round+1)+' 局。':'下一局房主先跑，好友随后挑战回放。');
       }
-      async function refresh(ready){
+      async function refresh(ready,badge){
         if(session!==s)return;
         if(busy){
           if(ready!==undefined){pendingVote=ready;button.disabled=true;}
+          if(badge!==undefined)pendingBadge=badge;
           return;
         }
         clearTimeout(clock);busy=true;
         const sent=performance.now();
         if(ready!==undefined){s.voting=ready;button.disabled=true;hint.textContent=ready?'正在准备…':'正在取消准备…';}
         try{
-          const r=await post(ready===undefined?{action:'sync',code,round}:{action:initial?'ready':'rematch',code,round,ready});
+          const r=await post(badge!==undefined?{action:'badge',code,round,badge}:
+            ready===undefined?{action:'sync',code,round}:{action:initial?'ready':'rematch',code,round,ready});
           if(session!==s)return;
           s.r=r;
           if(r.round!==round||(initial&&r.start!==null)||(!r[side].done&&r.a.done))return enterRoom(r,sent);
@@ -362,9 +391,14 @@
           const vote=pendingVote;pendingVote=undefined;
           return refresh(vote);
         }
+        if(pendingBadge!==undefined){
+          const value=pendingBadge;pendingBadge=undefined;
+          return refresh(undefined,value);
+        }
         clock=setTimeout(()=>refresh(),live?800:1600);
       }
       button.onclick=()=>{queued=false;refresh(!s.r[side].ready);};
+      badgeButton.onclick=()=>refresh(undefined,s.r[side].badge?'':worn);
       paint();
       if(queued&&s.r.a.done&&s.r.b?.done){
         queued=false;
@@ -410,6 +444,17 @@
       g.start();rival.start();
       launch(session={mode:'ai',game:g,rival});
     }
+    function ghost({game:data,name}){
+      const target=SnakeGame.verifiedGame(data);
+      if(!target || data.race || typeof name!=='string')return false;
+      clear();unlock();
+      const make=()=>new SnakeGame(target.cols,target.rows,target.seed,target.rules);
+      const game=make(),rival=make();
+      game.bounty={name,score:target.score};
+      game.start();rival.start();
+      launch(session={mode:'ghost',game,rival,target});
+      return game;
+    }
     function launch(s){
       $('rival').hidden=$('matchLabels').hidden=!s.rival;
       $('cabinet').classList.toggle('paired',!!s.rival);
@@ -422,7 +467,9 @@
       const peer=s.mode==='live'?s.r[s.peer]:null;
       const done=peer?peer.done:['over','won'].includes(s.rival.state);
       const left='你 · '+s.game.score+' 分';
-      const right=(s.mode==='ai'?'AI 建筑师':s.r[s.peer].name.slice(0,6))+' · '+(peer?.score??s.rival.score)+(done?' 分 已结束':s.mode==='async'?' 分 回放':' 分');
+      const opponent=s.mode==='ai'?'AI 建筑师':(s.game.bounty?.name??s.r[s.peer].name).slice(0,6);
+      const right=opponent+' · '+(peer?.score??s.rival.score)+(done?' 分 已结束':
+        s.mode==='async'||s.mode==='ghost'?' 分 回放':' 分');
       if($('leftLabel').textContent!==left)$('leftLabel').textContent=left;
       if($('rightLabel').textContent!==right)$('rightLabel').textContent=right;
     }
@@ -483,6 +530,7 @@
               s.playback.score=r[s.peer].score;
               applyClaims(s,previous);
               labels(s);
+              if(r.watchable)window.Stands?.receive(r);
             }
           }catch(e){
             if(session!==s)return;
@@ -503,6 +551,7 @@
         s.rival.turn(Architect.turn(s.rival));s.rival.step();
       }
       if(s.mode==='async'&&s.rival)advance(s.rival,s.r[s.peer].moves,s.game.moves.length);
+      if(s.mode==='ghost')advance(s.rival,s.target.moves,s.game.moves.length);
       if(s.mode==='live'&&previous&&s.game.state!=='over'){
         const head=s.game.snake[0];
         if(previous.x===head.x&&previous.y===head.y)sync(s);
@@ -539,7 +588,8 @@
           button.onclick=rematch;
         }
       }
-      const friend=s.mode==='ai'?{name:'AI 建筑师',done:true,score:s.rival.score}:s.r[s.peer];
+      const friend=s.mode==='ai'?{name:'AI 建筑师',done:true,score:s.rival.score}:
+        s.mode==='ghost'?{...s.game.bounty,done:true}:s.r[s.peer];
       const own=s.game.score;
       if(s.r&&!s.r[s.r.side].done){
         node.textContent=s.error||'正在确认本局成绩…';
@@ -553,12 +603,13 @@
       $('invite').hidden=true;
       const title=friend.done?own>friend.score?'你赢了！':own===friend.score?'平局':'惜败！':s.error||'对手还在跑';
       node.textContent=title+'　你 '+own+' ∶ '+friend.score+' '+friend.name+
+        (friend.badge?' · '+friend.badge:'')+
         (friend.ready?' · 对手已准备':'');
       const rating=s.r?.ratings?.[s.r.side];
       if(rating&&rating.delta!=null){
         const score=document.createElement('div');
         score.className='eloChange';
-        score.textContent='Elo '+rating.rating+' ('+(rating.delta>0?'+':'')+rating.delta+')';
+        score.textContent='Elo '+rating.rating+' ('+(rating.delta>0?'+':'')+rating.delta+')'+tier(rating.rating);
         node.append(score);
       }
     }
@@ -580,11 +631,19 @@
         throw new Error('房间成绩已更新。请从对战大厅重进原房间查看。');
       return key;
     }
-    return {open,clear,ai,bonus,tick,draw,summary,restore,confirmRoom,
+    return {open,clear,ai,ghost,bonus,tick,draw,summary,restore,confirmRoom,
       get live(){return session?.mode==='live';},
       get online(){return !!session?.r;},
       get active(){return !!session;},
-      finish(){if(session?.r)return sync(session);},
+      finish(){
+        const s=session;
+        if(s?.r)return sync(s);
+        if(s?.mode==='ghost' && s.rival!==s.target && ['over','won'].includes(s.game.state)){
+          s.rival=s.target;
+          labels(s);
+          if(s.game.score>s.target.score)window.Academy?.bounty(s.game);
+        }
+      },
     };
   };
 })();

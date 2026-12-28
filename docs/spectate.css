@@ -1,0 +1,43 @@
+/* Public matches stay inside the menu. The two small canvases are view-only. */
+#panel[data-view=spectate]{width:min(100%,565px)}
+#panel[data-view=spectate]:has(#standPair){width:min(100%,820px,calc((100dvh - 400px)*1.765 + 67px));min-width:min(100%,370px)}
+#panel[data-view=spectate] .panelBar{position:sticky;top:0;z-index:3}
+.standBar{display:flex;align-items:center;justify-content:space-between;gap:9px;margin-bottom:12px}
+.standBar bdi{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.standBar button{flex:none;height:29px;padding:0 10px;font-size:13px}
+.standHint{font-size:13px;color:#535173;line-height:1.45;margin:10px 0 3px}
+#standList{display:grid;grid-template-columns:minmax(0,1fr);gap:9px;background:#242353;padding:12px;color:#fbf5df;font-size:14px;border-radius:8px;max-height:50dvh;overflow-y:auto}
+#standList button{height:auto;display:grid;grid-template-columns:minmax(0,1fr) auto;justify-items:start;column-gap:7px;padding:8px 10px;text-align:left;background:#fffdf4;color:#191839}
+#standList bdi,#standList small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+#standList bdi{font-size:16px}#standList small{font:650 13px/1.6 system-ui;color:#524f74}
+#standList span{grid-column:2;grid-row:1/3;color:#4135b0}
+#standPair{position:relative;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+#standPair figure{margin:0;overflow:hidden;background:#171837;border:2px solid #171837;border-radius:7px}
+#standPair canvas{display:block;width:100%;height:auto;aspect-ratio:15/17;pointer-events:none}
+#standPair figcaption{height:29px;line-height:29px;text-align:center;background:#bdf6db;font-size:14px;font-weight:800;white-space:nowrap;padding:0 5px;overflow:hidden;text-overflow:ellipsis}
+#standPair figure+figure figcaption{background:#ffd3e5}
+#standScore{margin-top:8px;text-align:center;background:#282454;color:#fff1ad;border-radius:5px;padding:5px 7px;overflow-wrap:anywhere}
+#standSend{margin:10px 0 0;padding:0;border:none;min-width:0}
+#standSend legend,.giftLabel{font-size:13px;padding:0;margin-bottom:4px;color:#484271}
+.giftLabel{margin-top:10px}
+#standChat,#standGifts{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:7px}
+#standSend button{padding:0 2px;font-size:14px;height:35px;background:#ebeaff;box-shadow:0 2px #161333,inset 0 -3px #c1bcf3}
+#standGifts button{background:#ffe48d;box-shadow:0 2px #161333,inset 0 -3px #edb658}
+#standSend:disabled button{opacity:.6;cursor:default}
+.cheerTrack{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:4;contain:layout paint}
+.cheerTrack span{position:absolute;left:0;width:max-content;padding:3px 10px;border:2px solid #100e34;background:#fffad8f2;border-radius:8px;color:#191839;font:800 13px/16px system-ui;box-shadow:0 2px #150f38aa;animation:standFly 3s linear both}
+.cheerTrack .cheerGift{background:#ffdb70f2}
+#standPair .cheerTrack{top:30px}
+#curtain>.cheerTrack{top:12%}
+@keyframes standFly{from{left:100%}to{left:0;transform:translateX(-100%)}}
+@media(prefers-reduced-motion:reduce){
+ .cheerTrack span{animation:none;left:50%;transform:translateX(-50%)}
+}
+@media(max-width:470px),(max-height:630px){
+ #panel[data-view=spectate] #panelBody{padding:10px 11px 0}
+ .standBar{margin-bottom:9px}
+ #standPair figcaption{font-size:12px;height:24px;line-height:24px}
+ #standChat,#standGifts{gap:5px}
+ #standSend button{font-size:13px;height:32px}
+ .standHint{font-size:12px}
+}

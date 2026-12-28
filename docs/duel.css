@@ -100,3 +100,13 @@ body #cabinet.paired{width:min(96vw,1350px,calc((100svh - 322px)*var(--scale)*2 
   #joinForm:has(#joinPassword:not([hidden])){display:grid;grid-template-columns:minmax(0,1fr) auto}
   #joinForm:has(#joinPassword:not([hidden])) #joinCode{grid-column:1/-1}
 }
+
+#lobby #watchLive{min-height:30px;padding:3px 11px;background:#2a235c;color:#fff5dd;box-shadow:0 2px var(--ink),inset 0 -2px #17143a;gap:7px;font-size:14px}
+#watchLive i{display:block;width:8px;height:8px;border-radius:50%;background:#ff6897;box-shadow:0 0 0 3px #ff6a9333}
+#lobby #reloadRooms{margin-right:auto}
+#lobby #extraBattle{background:#fbc9de;box-shadow:inset 0 -3px #ee94bb,0 3px var(--ink)}
+#seats small{line-height:1.5;white-space:normal}
+#lobby .roomWear{display:flex;align-items:center;gap:6px;font:650 13px/1.3 system-ui;color:#474272}
+#lobby .roomWear input{width:16px;height:16px;margin:0;box-shadow:none;accent-color:#4742b4}
+#seats small.roomMedal{color:#673987;font-weight:800}
+#panel #roomBadge{color:#4636b0;font-size:13px;min-height:30px;display:flex;margin:4px auto 0;text-decoration:underline}

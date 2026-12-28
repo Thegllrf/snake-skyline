@@ -201,6 +201,7 @@
     Art.person(ctx, body, u, beat * 20 * 94, skin);
     const head = u * (1.48 + .12 * open);
     Outfits.head(ctx, x, y, head, face || portrait, false, open, skin);
+    window.Trinkets?.draw(ctx,body,u,now,open);
     const mouthX = x + head * .035, mouthY = y + head * .44;
     if (shopping) {
       const fly = ease((t - 580) / 370);

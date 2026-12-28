@@ -1,0 +1,29 @@
+#party,#club,#ghosts{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin-bottom:9px}
+#party input{font:700 16px system-ui;min-width:0;width:100%;border:2px solid var(--ink);border-radius:7px;padding:8px}
+#games,#partySeats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+#games button{display:block;height:auto;min-height:90px;padding:8px;background:#aef6d8}
+#games button:nth-child(2),#games button:nth-child(3){background:#ddd9ff}
+#games b,#games small{display:block}
+#party small,#club small{color:#494663;font-size:12px}
+#partyHint:empty{display:none}
+#partyHint{color:#92234b}
+#ghostBtn,#ghosts button{background:#ffe280;min-height:44px;height:auto}
+#ghosts button{justify-content:space-between;overflow-wrap:anywhere}
+#panel[data-view=club]{width:min(510px,100%)}
+#partySeats{gap:4px}
+#partySeats div{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:3px 6px;border:2px solid var(--ink);border-radius:5px}
+#clubStatus{color:#373481;text-align:center}
+#clubBoard{width:min(100%,max(158px,90dvh - 378px));margin:auto;aspect-ratio:1;touch-action:none;border-radius:6px}
+#clubPad{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;touch-action:none}
+#clubPad button{font-size:21px;height:42px;background:#afeee0;touch-action:none}
+#clubPad button:first-child,#clubPad button:nth-child(3){grid-row:span 2;height:100%}
+#clubPad button:last-child{background:#ffdf77}
+#clubPad button:disabled{opacity:.4}
+#clubReady{height:42px}
+#club:has(#clubBoard:not([hidden])) #clubRule{display:none}
+@media (max-height:580px) and (orientation:landscape){
+ #panel[data-view=club]:has(#clubBoard:not([hidden])){width:96vw}
+ #club:has(#clubBoard:not([hidden])){grid-template-columns:1fr 1fr;align-items:center;gap:5px}
+ #clubBoard{grid-column:1;grid-row:1/4;width:min(100%,58dvh)}
+ #clubPad{grid-column:2}
+}

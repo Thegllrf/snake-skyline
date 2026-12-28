@@ -84,6 +84,11 @@
   const watchHands = new Path2D('M2 -3 V2 H6');
   const polish = new Path2D('M10 0 Q18 4 25 2');
   const trim = new Path2D('M-32 -12 L0 6 L32 -12');
+  const epaulet = new Path2D('M18 -13Q33 -42 59 -23L65 -4L48 6L19 2Z');
+  const fringe = new Path2D('M34 0V13M45 -3V15M55 -7V10');
+  const ribbon = new Path2D('M-31 -21L0 7L31 -21V-4L0 26L-31 -4Z');
+  const medal = new Path2D('M0 -1L6 10L18 11L9 20L12 32L0 26L-12 32L-9 20L-18 11L-6 10Z');
+  const ruby = '#b92345', sun = '#ffdb3b';
 
   function rivet(ctx, x, y, radius, color) {
     ctx.beginPath();
@@ -123,6 +128,20 @@
     line(ctx, knuckle, '#fff2d0', 5);
   }
 
+  function galaArm(ctx) {
+    line(ctx, forearm, ink, 36);
+    line(ctx, forearm, '#e98c24', 28);
+    line(ctx, forearm, sun, 18);
+    patch(ctx, epaulet, '#ffed8d', 4);
+    line(ctx, fringe, '#71311f', 9);
+    line(ctx, fringe, sun, 5);
+    ctx.translate(80, -17);
+    ctx.rotate(.4);
+    box(ctx, ruby, -15, 8, 30, 10);
+    patch(ctx, fist, cream, 4);
+    line(ctx, knuckle, '#f2be50', 4);
+  }
+
   function arm(ctx, side, swing, room, skin) {
     ctx.save();
     ctx.scale(side * room, 1);
@@ -131,6 +150,7 @@
     ctx.translate(-26, 0);
     if (skin === 'mecha') mechArm(ctx);
     else if (skin === 'ceo') suitArm(ctx, side);
+    else if (skin === 'laureate') galaArm(ctx);
     else {
       line(ctx, forearm, ink, 29);
       line(ctx, forearm, '#ed9965', 19);
@@ -159,6 +179,11 @@
       rivet(ctx, 22 + kick * 6, -51, 18, ink);
       rivet(ctx, 22 + kick * 6, -51, 11, cyan);
       rivet(ctx, 22 + kick * 6, -51, 6, '#fff');
+    } else if (skin === 'laureate') {
+      line(ctx, shin, ink, 38);
+      line(ctx, shin, '#e89229', 30);
+      line(ctx, shin, sun, 19);
+      line(ctx, shin, '#fffbd5', 6);
     } else if (skin === 'ceo') {
       line(ctx, shin, '#d9ac59', 36);
       line(ctx, shin, ink, 31);
@@ -175,6 +200,11 @@
       box(ctx, '#b3d2ff', -12, -35, 23, 12);
       box(ctx, cyan, -12, -17, 23, 6);
       box(ctx, '#ff963e', -13, 5, 44, 7);
+    } else if (skin === 'laureate') {
+      patch(ctx, leather, ruby);
+      box(ctx, sun, -7, -12, 16, 12);
+      box(ctx, cream, -5, -10, 7, 5);
+      patch(ctx, sole, '#ffd738', 3);
     } else if (skin === 'ceo') {
       patch(ctx, leather, '#090c1f');
       line(ctx, leather, '#ffda7a', 2.7);
@@ -204,6 +234,15 @@
       ctx.setLineDash([26, 30]);
       ctx.lineDashOffset = -9;
       line(ctx, path, cyan, 10);
+    } else if (skin === 'laureate') {
+      line(ctx, path, '#cc6321', 74);
+      line(ctx, path, sun, 66);
+      line(ctx, path, '#fffea7', 54);
+      line(ctx, path, '#ffb421', 40);
+      line(ctx, path, '#ffdc39', 30);
+      ctx.setLineDash([1, 42]);
+      line(ctx, path, '#f28a1f', 21);
+      line(ctx, path, '#fff8ce', 12);
     } else if (skin === 'ceo') {
       line(ctx, path, gold, 76);
       line(ctx, path, '#171a31', 68);
@@ -231,6 +270,11 @@
       rivet(ctx, 0, 7, 19, ink);
       rivet(ctx, 0, 7, 14, cyan);
       rivet(ctx, 0, 7, 8, '#fff');
+    } else if (skin === 'laureate') {
+      patch(ctx, chest, '#ffdc39', 0);
+      patch(ctx, ribbon, ruby, 3);
+      patch(ctx, medal, '#fffaba', 3);
+      rivet(ctx, 0, 16, 6, '#f75c2f');
     } else if (skin === 'ceo') {
       ctx.scale(1, 1 - Math.abs(bend) * 0.5);
       patch(ctx, chest, '#191d33');
@@ -308,8 +352,8 @@
     outfit(ctx, shirt, skin);
 
     along(hip, hip, feet);
-    patch(ctx, waist, skin === 'ceo' ? '#30364e' : '#435fd2');
-    box(ctx, ink, -34, -8, 68, 11);
+    patch(ctx, waist, skin === 'ceo' ? '#30364e' : skin === 'laureate' ? sun : '#435fd2');
+    box(ctx, skin === 'laureate' ? ruby : ink, -34, -8, 68, 11);
     box(ctx, skin === 'mecha' ? cyan : '#ffcc4a', -9, -11, 18, 15);
     box(ctx, ink, -5, -7, 10, 7);
     ctx.restore();
@@ -404,7 +448,7 @@
   }
 
   // Bake the photo mask, sticker borders, costume and hat once per combination.
-  // One photo, four costumes and two cap states, regardless of zoom or bite size.
+  // One photo, five costumes and two cap states, regardless of zoom or bite size.
   const faces = new Map();
   let lastImage;
   function head(ctx, x, y, size, image, graduated, open = 0, skin = 'classic', decorate) {
@@ -423,7 +467,7 @@
       const layer = face.getContext('2d');
       portrait(layer, 128, 160, 160, image, graduated);
       if (decorate) decorate(layer, 128, 160, 160, graduated, skin);
-      if (faces.size >= 8) faces.clear();
+      if (faces.size >= 10) faces.clear();
       faces.set(key, face);
     }
     const scale = size / 160;

@@ -94,6 +94,19 @@
               mine.append(view);
             }
             mine.append(remove);
+            const choice=document.createElement('select');
+            choice.id='boardBadge';choice.setAttribute('aria-label','全球榜展示称号');
+            choice.add(new Option('全球榜 · 隐藏称号',''));
+            const options=Academy.progress().filter(a=>a.unlocked).map(a=>a.name);
+            if(me.badge&&!options.includes(me.badge))options.push(me.badge);
+            for(const name of options)choice.add(new Option('称号 · '+name,name));
+            choice.value=me.badge||'';
+            choice.onchange=async()=>{
+              choice.disabled=true;
+              try{const response=await request('badge',{badge:choice.value});if(mine.isConnected)load(response);}
+              catch{choice.value=me.badge||'';choice.disabled=false;choice.after(create('small','','保存失败，请重试。'));}
+            };
+            mine.append(choice);
           } else if(notice) mine.textContent=notice;
           list.replaceChildren();
           if (!data.rows.length) list.append(create('p','empty','全球第一，虚位以待。'));
@@ -109,6 +122,11 @@
             }
             const open=create('button','playerWork','');
             open.append(name);
+            if(player.badge){
+              const block=create('span','rankAuthor','');
+              block.append(name,create('small','rankBadge',player.badge));
+              open.append(block);
+            }
             open.title=player.work?'查看最高分作品集':'这条纪录暂未留图';
             open.setAttribute('aria-label',player.name+'，'+player.score+' 分，'+open.title);
             if(!player.work) open.append(create('small','noWork','未留图'));
@@ -123,12 +141,12 @@
       refresh.onclick=()=>load();
       load(initial,notice);
     }
-    function offer(game,update) {
+    function offer(game,update,offerGhost) {
       const form=$('entry'),handle=$('handle'),button=$('publish'),hint=$('entryHint');
       const eligible=online && game.score>0;
       const prompt=!online?'离线版可以署名保存。联网游戏可上榜。':
         !eligible?'本局照样可以署名，拿到 1 分就能上榜。':
-        '点「上榜」公开昵称、最高分和对应的作品图。';
+        '点「上榜」公开昵称、最高分和作品图，参与双年展盲审。';
       let mine=null,submitted=false,busy=false;
       button.hidden=!eligible;
       const draftKey=game.seed+'-'+game.moves.length+'-'+game.score;
@@ -191,6 +209,7 @@
           drafts.set(game,mine.name);
           if(!form.isConnected)return;
           handle.value=mine.name;
+          if(data.saved&&mine.score===game.score)offerGhost?.(game,form);
           busy=false;refresh();
           if(name!==mine.name)hint.textContent='保留原纪录，已按榜上昵称和第 '+mine.rank+' 名署名。';
         } catch(e) {
@@ -211,7 +230,7 @@
         }
       };
     }
-    return {showGlobal,offer};
+    return {showGlobal,offer,playerKey};
   }
   window.connectRankings=connect;
 })();

@@ -23,7 +23,7 @@
   let best = Number(read('best', 0)) || 0, history = read('history', []);
   if (!Array.isArray(history)) history = [];
   let skin=read('skin','classic');
-  if(!Object.hasOwn(Outfits.names,skin)) skin='classic';
+  if(!Object.hasOwn(Outfits.names,skin)||skin==='laureate'&&!read('laureate',false)) skin='classic';
   let sound = read('sound', true), audio;
   const totals=read('totals',{points:0,bonuses:0,rounds:0});
   let finishedAt, protectUntil=0, walk=null;
@@ -57,6 +57,23 @@
     hud();
     message(won?'刷到医药费啦！ +5':'医药费被刷完了！',1550);
   }});
+  Academy.init({panel,read,save,home});
+  window.addEventListener('academytitle',()=>window.onacademytitlechange?.());
+  const studio=makeStudio({panel,read,save,playerKey:ranks.playerKey,begin:beginDuel,duel});
+  window.Bags?.init({panel,read,save,practice:studio.practice});
+  function bagCount(){
+    const n=window.Bags?.count();
+    if(n)$('wardrobe').dataset.bags=n;
+    else delete $('wardrobe').dataset.bags;
+  }
+  bagCount();window.addEventListener('bagschange',bagCount);
+  const expo=makeExpo({panel,playerKey:ranks.playerKey,onAward:()=>save('laureate',true)});
+  window.Arena=makeArena({panel,read,save,duel,studio});
+  $('daily').onclick=studio.daily;
+  $('expoBtn').onclick=()=>expo.open();
+  $('clientBtn').onclick=studio.client;
+  $('academyBtn').onclick=()=>Academy.open();
+  let turnHold=0;
   const music=new Audio();
   music.preload='none';
   music.loop=true;
@@ -104,13 +121,17 @@
   }
   function fitBoard() {
     const style = document.documentElement.style;
+    turnHold=0;
+    $('board').classList.toggle('drafting',game.revision!=null);
+    $('draftStage').style.setProperty('--spin','0deg');
     style.setProperty('--ratio', game.cols + '/' + game.rows);
     style.setProperty('--scale', game.cols / game.rows);
+    if(game.revision!=null){style.setProperty('--ratio','1');style.setProperty('--scale','1');}
     before = null; bite = null; walk=null;
     resize();
   }
   function resize() {
-    const box = canvas.getBoundingClientRect();
+    const box = game.revision!=null ? {width:canvas.clientWidth,height:canvas.clientHeight}:canvas.getBoundingClientRect();
     if(!box.width||!box.height)return;
     const dpr=Math.min(devicePixelRatio||1,2,Math.sqrt(1450000/(box.width*box.height)));
     width = box.width; height = box.height;
@@ -163,6 +184,12 @@
     updateClock();
   }
   function updateClock(){
+    const topic=game.daily||game.practice,now=$('themeNow');
+    now.hidden=!topic||game.state!=='playing';
+    if(!now.hidden){
+      const value=topic.title+'  +'+game.designBonus(topic.metric);
+      if(value!==now.textContent)now.textContent=value;
+    }
     const bonus=duel.bonus(game), clock=$('bonusClock');
     clock.hidden=!bonus||game.state!=='playing';
     if(!clock.hidden){
@@ -178,6 +205,7 @@
     toastTimer = setTimeout(()=>$('toast').textContent='',ms);
   }
   function panel(type,title,button,html,extra='') {
+    if(activePanel==='club'&&type!=='club')Arena.stop();
     activePanel = type;
     $('rematch').hidden=true;
     $('panel').dataset.view=type;
@@ -214,6 +242,11 @@
   }
   function closePanel() {
     if(ending)return;
+    if(activePanel==='bags')return $('wardrobe').onclick();
+    if(activePanel==='practice')return location.protocol==='file:'?home():studio.daily();
+    if(activePanel==='spectate'||activePanel==='arena')return duel.open();
+    if(activePanel==='club'||activePanel==='ghosts')return Arena.open();
+    if(activePanel==='daily'||activePanel==='client'||activePanel==='expo'||activePanel==='academy')return home();
     if(activePanel==='room'||activePanel==='lobby'||activePanel==='rematch')return home();
     if (activePanel==='pause') resume();
     else if (game.state==='paused') {
@@ -241,6 +274,9 @@
           const entry=history[Number(button.dataset.reopen)];
           const finished=duel.restore(entry.replay);
           if(!finished){button.textContent='无法恢复';button.disabled=true;return;}
+          if(entry.replay.daily)finished.daily=SnakeGame.brief(entry.replay.daily);
+          if(entry.replay.practice)finished.practice=studio.themes.find(t=>t.metric===entry.replay.practice);
+          if(entry.replay.bounty)finished.bounty=entry.replay.bounty;
           duel.clear();game=finished;fitBoard();
           finishedAt=entry.time;
           startBest=best;
@@ -251,7 +287,7 @@
     }
   }
   function result() {
-    panel('end',game.state==='won'?'完美通关！':game.score>startBest?'刷新最高分！':'本局作品集',duel.online?'大厅':'再来一局',
+    panel('end',game.state==='won'?'完美通关！':game.score>startBest?'刷新最高分！':'本局作品集',duel.online?'大厅':game.daily?'每日赛':game.practice?'自由选题':game.bounty?'悬赏大厅':'再来一局',
       `<div class="printFrame"><img id="sheet" alt="本局作品集" width="1080" height="1350"></div>
        <section id="resultTools">
          <div class="summary"><strong>${two(game.score)}</strong> 分 <span>${game.graduated?'拿到 '+Math.floor(game.score/10)+' 份毕业证！':'还差 '+(10-game.score)+' 分毕业'}</span></div>
@@ -284,7 +320,19 @@
         $('sharePrint').disabled=$('savePrint').disabled=true;
       }
     }
-    ranks.offer(game,preview);
+    const current=game;
+    current.seal=read('laureate',false);
+    current.credit=Academy.title()||window.Trinkets?.secret()?.[0]||'';
+    if(current.practice)studio.practiceResult(current,preview);
+    else if(current.daily)studio.dailyResult(current,preview);
+    else ranks.offer(current,preview,studio.offerGhost);
+    Academy.result(current,$('resultTools'));
+    if(game.newBags){
+      const gift=document.createElement('button');gift.className='plain';gift.id='earnedBag';
+      gift.textContent='档案袋 +'+game.newBags+' · 换装里拆';
+      gift.onclick=()=>{if(performance.now()>=protectUntil){home();Bags.open();}};
+      $('shareInfo').after(gift);
+    }
   }
   function beginDuel(g){
     nextTick=Infinity;hide();message('',0);particles=[];
@@ -299,6 +347,10 @@
   }
   function start() {
     if(ending)return;
+    if(game.practice){const topic=game.practice;home();studio.practice(topic.metric);return;}
+    if(game.daily){home();studio.daily();return;}
+    if(game.revision!=null){home();studio.play();return;}
+    if(game.bounty){home();studio.ghosts();return;}
     if(duel.online){home();duel.open();return;}
     if(duel.active)return duel.ai();
     unlock(); hide(); message('',0);
@@ -314,13 +366,13 @@
   $('start').onclick=start;
   $('battle').onclick=()=>duel.open();
   $('wardrobe').onclick=()=>{
-    panel('wardrobe','选择皮肤','返回','<div id="wardrobeGrid"></div>');
+    panel('wardrobe','换装间','返回','<div id="wardrobeGrid"></div>');
     Outfits.menu(skin,face,id=>{
       skin=id;
       save('skin',id);
       hide();
       $('wardrobe').focus({preventScroll:true});
-    },reduced.matches);
+    },reduced.matches,read('laureate',false));
   };
   $('records').onclick=()=>show('records');
   $('ranking').onclick=()=>show('global');
@@ -352,6 +404,11 @@
   function steer(dir) {
     if(activePanel||ending) return;
     if(game.state==='ready') start();
+    if(game.revision!=null){
+      if(performance.now()<turnHold)return;
+      const order=['up','right','down','left'];
+      dir=order[(order.indexOf(dir)-game.revision%4+4)%4];
+    }
     const accepted=game.turn(dir);
     if(!accepted||game.queue.length!==1)return;
     const now=performance.now();
@@ -371,7 +428,7 @@
   }
   const keys={ArrowUp:'up',ArrowRight:'right',ArrowDown:'down',ArrowLeft:'left',KeyW:'up',KeyD:'right',KeyS:'down',KeyA:'left'};
   document.addEventListener('keydown',e=>{
-    if (document.querySelector('.galleryDialog[open]'))return;
+    if (document.querySelector('dialog[open]')||activePanel==='club'&&e.code!=='Escape')return;
     if (e.metaKey||e.ctrlKey||e.altKey||e.isComposing) return;
     if(e.target.tagName==='INPUT'){
       if(e.code==='Escape')e.target.blur();
@@ -467,6 +524,12 @@
       before=null; message('',0);
       finishRound(event);return;
     }
+    if(game.revision!=null&&game.moves.length%28===12){
+      game.revision++;game.queue.length=0;
+      $('draftStage').style.setProperty('--spin',(90*game.revision)+'deg');
+      message(['甲方说，这版再转 90°','国际化的方向找到了','还是第一版好'][game.revision%3],1350);
+      turnHold=performance.now()+620;before=null;lean=null;schedule(1100);
+    }
     if(event!=='move') {
       hud(); burst(game.snake[0],promoted||event==='bonus');
       if(event==='bonus'){
@@ -490,12 +553,14 @@
     const {cols,rows,seed,moves,score,rules,bonusCount,race}=game;
     totals.points+=score;totals.bonuses+=bonusCount;totals.rounds++;
     save('totals',totals);
-    const replay={cols,rows,seed,moves,score,rules,bonusCount,race};
+    const replay={cols,rows,seed,moves,score,rules,bonusCount,race,daily:game.daily?.day,practice:game.practice?.metric,bounty:game.bounty};
     history=[{score,time:finishedAt,replay},...history].slice(0,5);
     save('history',history);
     lastFinish=game;
     await animation;
     if(recorded)await Promise.race([recorded,new Promise(done=>setTimeout(done,550))]);
+    Academy.record(game);
+    game.newBags=window.Bags?.record(game);bagCount();
     ending=false;
     protectUntil=performance.now()+750;
     hud();result();
@@ -517,7 +582,17 @@
     scene.fillStyle=splash?'#8990fd17':'#949aff21';
     for(let i=1;i<game.cols;i++)scene.fillRect(i*grid,0,1,height);
     for(let i=1;i<game.rows;i++)scene.fillRect(0,i*grid,width,1);
-    if(!splash)return;
+    if(!splash){
+      const theme=game.daily||game.practice;
+      if(theme){
+        scene.fillStyle=theme.color+'44';scene.fillRect(0,0,width,height);
+        if(theme.metric==='edge'){
+          scene.strokeStyle='#64f9ec35';scene.lineWidth=grid;
+          scene.strokeRect(grid/2,grid/2,width-grid,height-grid);scene.lineWidth=1;
+        }
+      }
+      return;
+    }
     const unit=width/240;
     for(let i=0;i<40;i++){
       const h=(2+Math.abs(Math.sin(i*23.6))*9+Math.abs(i-19)*.55)*unit;
@@ -538,7 +613,17 @@
       splashPainted=splash;
     }
     ctx.clearRect(0,0,width,height);
-    if(!splash)return;
+    if(!splash){
+      const theme=game.daily||game.practice;
+      if(theme){
+        scene.fillStyle=theme.color+'44';scene.fillRect(0,0,width,height);
+        if(theme.metric==='edge'){
+          scene.strokeStyle='#64f9ec35';scene.lineWidth=grid;
+          scene.strokeRect(grid/2,grid/2,width-grid,height-grid);scene.lineWidth=1;
+        }
+      }
+      return;
+    }
     for(const [x,y,r] of [[.08,.19,1.2],[.89,.35,1.4],[.12,.67,.9],[.84,.73,1.1],[.23,.79,.8],[.39,.39,.68],[.7,.39,.6],[.51,.89,.65],[.935,.59,.65],[.21,.08,.6]]){
       const a=(1+.23*Math.sin(t*.003+x*11))*r*Math.min(2.7,width/200);
       ctx.fillStyle=y>.6||x<.1?'#ffdd76':'#b3adff';
@@ -593,6 +678,7 @@
     const cx=Math.max(s*.5,Math.min(width-s*.5,x));
     const cy=Math.max(s*(game.graduated ? .95 : skin==='chick' ? .88 : .67),Math.min(height-s*.68,y));
     Outfits.head(ctx,cx,cy,s,face,game.graduated,open,skin);
+    window.Trinkets?.draw(ctx,points,grid,t,open);
     if (bite?.food && !reduced.matches && age<travel) {
       const p=age/travel, target=bite.food;
       const fx=(target.x+.5)*grid, fy=(target.y+.5)*grid;
@@ -631,8 +717,18 @@
   requestAnimationFrame(loop);
   function invitation(){
     const code=location.hash.match(/^#room=([A-HJ-NP-Z2-9]{8})$/i)?.[1];
-    if(game.state==='ready'&&(code||location.hash==='#battle'))duel.open(code?.toUpperCase());
+    if(game.state!=='ready')return;
+    if(code||location.hash==='#battle')duel.open(code?.toUpperCase());
+    else if(/^#practice(=|$)/.test(location.hash))studio.practice(location.hash.split('=')[1]);
+    else if(location.hash==='#daily')studio.daily();
+    else if(location.hash==='#academy')Academy.open();
+    else if(location.hash==='#expo')expo.open();
+    else if(location.hash==='#blind')expo.open('blind');
+    else if(location.hash==='#arena')Arena.open();
+    else if(/^#club=[A-HJ-NP-Z2-9]{8}$/.test(location.hash))Arena.open(location.hash.slice(6));
   }
   window.addEventListener('hashchange',invitation);
   invitation();
+  if(localStorageSafe())expo.status();
+  function localStorageSafe(){try{return !!localStorage.getItem('skyline.player');}catch{return false;}}
 })();

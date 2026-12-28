@@ -1,0 +1,53 @@
+#panel[data-view=bags]{width:min(440px,99%);overscroll-behavior:contain}
+#panel[data-view=bags] #panelBody{padding:12px 12px 4px}
+#panel[data-view=bags] .actions{padding:6px 12px 15px}
+#panel[data-view=bags] .panelBar{position:sticky;top:0;z-index:4}
+#bags{text-align:center;font-size:14px;line-height:1.45}
+.bagStage{position:relative;isolation:isolate;overflow:hidden;display:grid;place-items:center;padding:36px 12px 15px;background:radial-gradient(ellipse at 50% 42%,#6554d1,#2d2864 72%);border:2px solid var(--ink);border-radius:10px;color:#fff6da}
+.bagStage::before,.bagStage::after{content:'';position:absolute;inset:0;pointer-events:none;z-index:-1;background:repeating-conic-gradient(from 10deg at 50% 44%,transparent 0 14deg,#ada4ff22 14deg 27deg)}
+.bagStage::after{background:radial-gradient(ellipse at 50% 42%,#ffe277 0%,#ffead800 70%);opacity:0}
+#bags .bagEnvelope{width:min(80%,256px);height:auto;aspect-ratio:1.36;display:block;position:relative;border:none;border-radius:0;padding:0;background:none;box-shadow:none;perspective:680px;isolation:isolate;rotate:-4deg}
+.bagFace,.bagFlap,.bagPaper{position:absolute;inset:0;background:#e4a14c;border:3px solid #27162c;color:#371e24;border-radius:8px}
+.bagFace{z-index:2;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;padding-bottom:12%;box-shadow:0 7px #191536,inset 0 -8px #cb763d,inset 0 2px #ffda8b;background:linear-gradient(98deg,#edb66b,#ffdb91 45%,#f4bc70)}
+.bagFace::before{content:'';position:absolute;inset:6px 7px 11px;border:1px dashed #89462e;opacity:.6}
+.bagFace b{font-size:clamp(18px,6vw,25px);letter-spacing:.08em;line-height:1.15}
+.bagFace small{font:900 9px/2 Menlo,monospace;letter-spacing:1px}
+.bagFace i{position:absolute;font:900 13px/1.3 sans-serif;border:2px solid #bd303a;color:#bd303a;right:6%;top:49%;padding:0 3px;rotate:12deg}
+.bagFlap{z-index:3;inset:0 0 61%;transform-origin:top center;background:linear-gradient(#ffdc96,#df994d);box-shadow:0 3px #8543228c,inset 0 3px #fff0c4;border-radius:8px 8px 20px 20px}
+.bagFlap::after{content:'';position:absolute;left:5%;right:5%;top:30%;border-top:2px dashed #80483199}
+.bagSeal{position:absolute;z-index:4;display:grid;place-items:center;top:37%;left:50%;translate:-50% -50%;width:23%;aspect-ratio:1;background:#c52335;color:#ffdf89;border-radius:50%;border:3px solid #721334;box-shadow:inset 0 0 0 4px #ea4242,inset 0 0 0 6px #930f26,0 4px #962430;font:900 24px serif;text-shadow:1px 2px #8e1421;animation:bagBob 2.6s ease-in-out infinite}
+.bagPaper{z-index:1;inset:5% 8%;font:900 19px/3 serif;background:#fff9dd;border-radius:3px;color:#272273}
+.bagPrompt{font-weight:900;letter-spacing:.07em;margin-top:25px;color:#fff3a4}
+.bagOpening .bagPrompt{visibility:hidden}
+#bags .bagOpening .bagEnvelope{animation:bagShake .38s ease-out both}
+.bagOpening .bagSeal{animation:bagPop .31s ease-out forwards}
+.bagOpening .bagFlap{animation:bagFlip .38s .16s ease-in-out forwards}
+.bagOpening .bagFace{animation:bagFall .42s .33s ease-in forwards}
+.bagOpening .bagPaper{animation:bagRise .38s .35s ease-out forwards}
+.bagOpening::after{animation:bagFlash .41s .29s ease-in forwards}
+.bagHeadline{padding:17px 6px;font-size:19px;font-weight:900}
+.bagShelf{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin:12px 0 9px}
+#bags .bagSlot{display:flex;flex-direction:column;min-width:0;height:auto;padding:4px 1px 7px;gap:3px;background:#fffbed}
+#bags .bagSlot:disabled{background:#eae3d5;color:#6c6170;box-shadow:inset 0 2px #d2c8b4;cursor:default;translate:none}
+.bagSlot canvas,.bagSlot span{display:grid;place-items:center;width:100%;aspect-ratio:1.6;font:900 20px/1 monospace;image-rendering:pixelated}
+.bagSlot small{font-size:clamp(10px,3vw,12px);white-space:nowrap;line-height:1.25}
+.bagTip{font-size:13px;color:#4b4667;margin:7px 3px;line-height:1.5}
+.bagRow{display:flex;gap:8px;margin:6px 0 2px;align-items:center;justify-content:center}
+#bags .bagRow button{height:37px;flex:1;min-width:0;white-space:nowrap;padding-inline:2px}
+#bags .bagRow .plain{font-size:13px;color:#35308c;height:32px}
+.bagLetter{display:block;max-width:100%;width:auto;max-height:min(480px,calc(100dvh - 275px));margin:auto;box-shadow:0 2px 8px #19143535;-webkit-touch-callout:default;user-select:auto;-webkit-user-select:auto}
+.bagFresh .bagLetter{animation:bagLetter .46s cubic-bezier(.2,.75,.2,1.22) both}
+@keyframes bagBob{0%,100%{transform:scale(1)}50%{transform:scale(1.085)}}
+@keyframes bagShake{0%{transform:rotate(0)}22%{transform:rotate(7deg)}48%{transform:rotate(-5deg)}100%{transform:rotate(4deg)}}
+@keyframes bagPop{50%{transform:scale(1.35)}100%{transform:scale(.4) translateY(-130px) rotate(45deg);opacity:0}}
+@keyframes bagFlip{to{transform:rotateX(172deg);opacity:0}}
+@keyframes bagFall{to{transform:translateY(155%) rotate(13deg)}}
+@keyframes bagRise{to{transform:translateY(-17%) scale(1.12)}}
+@keyframes bagFlash{0%{opacity:0}70%{opacity:1}100%{opacity:.5}}
+@keyframes bagLetter{0%{opacity:.1;transform:translateY(28px) scale(.66) rotate(5deg)}100%{opacity:1;transform:none}}
+@media(max-height:520px) and (orientation:landscape){
+  .bagResult{display:grid;grid-template-columns:40% 1fr;align-items:center;column-gap:10px}
+  .bagLetter{grid-area:1/1/4/2;max-height:184px}
+  #bags .bagRow .plain{font-size:11px}
+}
+@media(prefers-reduced-motion:reduce){#bags *,#bags *::after{animation:none!important}}

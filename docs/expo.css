@@ -1,0 +1,96 @@
+#panel[data-view=expo]{width:min(778px,98%);scrollbar-gutter:stable;background:#fff8e6;overscroll-behavior:contain}
+#panel[data-view=expo] #panelBody{padding:15px 19px 5px}
+#panel[data-view=expo] .panelBar{position:sticky;top:0;z-index:2}
+#panel[data-view=expo] .actions{padding:10px 19px 16px}
+#panel[data-view=expo] .actions button{height:38px}
+#expo{font-size:14px;line-height:1.4;color:var(--ink);text-align:left}
+#expo button{white-space:normal;min-width:0;font:inherit;line-height:1.35}
+#expo button:disabled{cursor:default;translate:none}
+.exNav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:4px;gap:4px;background:#e5dfce;border-radius:9px;border:2px solid var(--ink)}
+#expo .exTab{min-height:35px;height:auto;background:transparent;border:none;box-shadow:none}
+#expo .exTab[aria-pressed=true]{background:#22234d;color:#fff8de;box-shadow:inset 0 -3px #0b0c27}
+#expo .exTab:not([aria-pressed=true]):hover{background:#fff8de}
+.exHeadline,.exTeam,.exBottom,.exPages{display:flex;align-items:center;justify-content:space-between;gap:5px}
+.exHeadline{flex-wrap:wrap;align-items:baseline;margin:15px 0 12px}
+.exHeadline h3{margin:0;font-size:22px;line-height:1.3;letter-spacing:.02em;font-weight:900}
+.exHeadline span,.exNote,.exVotes,.exDetails span,.exVacant{font-size:13px;color:#625c75}
+.exNote{margin:12px 0 0;line-height:1.55}
+.exGrid,.exPair{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px}
+.exPair{grid-template-columns:repeat(2,minmax(0,1fr))}
+#expo .exCard,#expo .exChoice{padding:0;min-width:0;overflow:hidden;display:block;height:auto;border:2px solid var(--ink);border-radius:9px;background:#fffdf5;box-shadow:0 3px var(--ink)}
+#expo .exPreview{display:block;padding:0;width:100%;height:auto;box-shadow:none;border:none;border-radius:0}
+#expo .exPreview:focus-visible{outline-offset:-4px}
+.exPrint{position:relative;isolation:isolate;aspect-ratio:8/5;width:100%;overflow:hidden;background:#24204b;border-bottom:2px solid var(--ink)}
+.exPrint canvas{display:block;width:100%;height:100%;transition:transform .18s ease}
+.exTag{position:absolute;left:7px;top:7px;padding:3px 5px;background:#fff2bb;color:#18193b;border-radius:3px;font:900 11px/1.1 Menlo,monospace}
+.exTag:empty{display:none}
+.exPair .exTag{padding:4px 8px;font-size:16px}
+.exCaption,.exBottom{padding:8px 10px}
+.exTeam{min-width:0}
+.exBottom{padding-top:0}
+.exName,.exWinner{font-weight:900;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;min-width:0}
+.exScore{flex:none;font-size:13px;font-variant-numeric:tabular-nums;color:#5244b8}
+#expo .exLike{background:#ffe0ea;box-shadow:0 2px #311c3d;height:32px;padding:2px 9px;font-size:14px;color:#8d1746}
+#expo .exLike:disabled{background:#ebe8df;color:#554f65;box-shadow:none}
+#expo .exChoice{background:#ffe477}
+.exChoose{display:block;padding:11px 6px;font-size:17px;font-weight:900}
+#expo .exChoice:disabled{background:#e5dfce}
+#expo .exPicked{background:#ffe477}
+.exRibbon{display:inline-block;margin-top:4px;font-size:12px}
+#expo .exGo{display:block;margin:16px auto 2px;padding:0 26px;background:#484bd9;color:white;box-shadow:0 3px var(--ink),inset 0 -3px #2a2a93;height:40px}
+.exPages{justify-content:center;gap:15px;margin:14px 0 0}
+#expo .exPages button{font-size:13px;padding:0 12px}
+.exPages button:disabled{opacity:.5}
+.exPages span{font:800 13px Menlo,monospace}
+.exPrizes{display:grid;gap:8px}
+#expo .exPrize{display:grid;width:100%;grid-template-columns:auto minmax(0,1fr) auto auto;gap:14px;align-items:center;text-align:left;height:auto;min-height:74px;border:1.5px solid #221b37;box-shadow:0 2px #231a37;border-radius:8px;padding:8px 12px;background:#fffdf5}
+.exMedal{display:grid;place-items:center;width:38px;height:38px;border:2px solid var(--ink);background:#ffd857;box-shadow:inset 0 2px #fffadd,inset 0 -4px #ef913d,0 2px var(--ink);font:900 15px Menlo,monospace;border-radius:50%}
+.exDetails{display:grid;gap:4px;line-height:1.25}
+.exDetails b{font-size:16px;font-weight:900}
+.exWinner{max-width:135px;color:#4534aa}
+.exPrize .exPrint{width:86px;border:1.5px solid var(--ink);border-radius:4px}
+.exVacant{grid-column:3/5;padding-right:8px}
+.exLoad,.exEmpty{padding:56px 10px;text-align:center}
+.exLoad{color:#56516b}
+.exEmpty b{display:block;margin-bottom:9px;font-size:18px}
+.exNotice:not(:empty){padding:8px 10px;margin-top:10px;line-height:1.6;border-radius:6px;background:#ffe8ac;font-size:13px}
+#expo .exRetry{margin-left:9px;font-size:13px;height:30px}
+@media(hover:hover){
+  .exPreview:hover canvas,.exChoice:hover canvas,.exPrize:hover canvas{transform:scale(1.04)}
+  #expo .exLike:hover:not(:disabled){background:#ffd0e0}
+  #expo .exPrize:is(button):hover{background:#fff0c1}
+}
+@media(prefers-reduced-motion:reduce){.exPrint canvas{transition:none}}
+@media(max-width:650px){
+  #panel[data-view=expo]{width:100%;scrollbar-gutter:auto}
+  #panel[data-view=expo] #panelBody{padding:10px 10px 2px}
+  #panel[data-view=expo] .actions{padding:8px 10px 13px}
+  #expo{font-size:13px}
+  .exGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .exGrid,.exPair{gap:10px 8px}
+  .exHeadline{margin:12px 0 9px}
+  .exHeadline h3{font-size:18px}
+  .exHeadline span,.exNote,.exVotes,.exScore,.exDetails span{font-size:12px}
+  .exCaption,.exBottom{padding:6px}
+  .exBottom{padding-top:0;gap:2px}
+  #expo .exLike{font-size:12px;padding:0 6px;min-height:32px}
+  .exPair .exTag,.exTag{font-size:10px;left:4px;top:4px;padding:3px 4px}
+  .exChoose{font-size:15px}
+  #expo .exPrize{grid-template-columns:30px minmax(0,1fr) auto;gap:5px 8px;padding:8px;min-height:58px}
+  .exMedal{width:30px;height:30px;font-size:13px}
+  button.exPrize .exMedal{grid-area:1/1/3/2}
+  .exPrize .exPrint{width:62px;grid-area:1/3/3/4;align-self:center}
+  .exDetails b{font-size:14px}
+  .exWinner{grid-area:2/2}
+  button.exPrize .exDetails{grid-area:1/2}
+  .exVacant{grid-column:3;padding:0}
+}
+@media(max-width:360px){
+  #expo{font-size:12px}
+  #expo .exTab{padding:0 2px}
+  .exVotes,.exScore{font-size:11px}
+  .exCaption,.exBottom{padding-inline:4px}
+  #expo .exLike{font-size:11px;padding:0 4px}
+  .exPrize .exPrint{width:48px}
+  .exDetails b{font-size:13px}
+}

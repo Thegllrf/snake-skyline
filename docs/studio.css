@@ -1,0 +1,67 @@
+#draftStage{position:absolute;inset:0}
+#board.drafting #draftStage{inset:0 auto 0 50%;width:88.235294%;transform:translateX(-50%) rotate(var(--spin,0deg));transform-origin:center}
+@media(prefers-reduced-motion:no-preference){#board.drafting #draftStage{transition:transform .52s cubic-bezier(.33,0,.16,1)}}
+#board.drafting{background:repeating-linear-gradient(45deg,#373573 0 8px,#2e2d5e 8px 16px)}
+#home #choices{top:74%}
+#campus{display:flex;gap:clamp(4px,1.3cqw,12px);position:absolute;left:50%;top:90%;transform:translate(-50%,-50%);width:max-content;pointer-events:auto}
+#campus button{border:2px solid #b7bbff;border-radius:7px;background:#252464;color:#f6f5ff;box-shadow:0 3px #080b28,inset 0 -3px #191645;gap:4px;height:clamp(33px,5cqw,42px);padding:0 clamp(6px,1.9cqw,16px);font-size:clamp(13px,3.85cqw,16px);white-space:nowrap}
+#campus #daily{color:#ffec86;border-color:#e8c64f}
+#campus button:hover{background:#414686}
+#campus svg{width:17px}
+@container(max-width:372px){#campus svg{display:none}#campus button{padding-inline:1.65cqw}}
+@container(max-width:286px){#campus button{font-size:12px;padding-inline:1.3cqw;min-width:0}}
+@media(orientation:landscape) and (max-height:570px){#home #choices{top:69%}#campus{top:88%}#campus button{height:29px;font-size:13px}#campus svg{display:none}}
+#panel[data-view=daily],#panel[data-view=client]{width:min(460px,100%)}
+#brief{background:linear-gradient(110deg,var(--dayColor,#3438a8) 35%,transparent),repeating-linear-gradient(90deg,#ffffff21 0 2px,transparent 2px 18px),repeating-linear-gradient(0deg,#ffffff21 0 2px,transparent 2px 18px),var(--dayColor,#3438a8);border:2px solid var(--ink);padding:14px 16px;color:white;border-radius:9px;margin-bottom:12px}
+#brief h3{font-size:clamp(21px,6vw,27px);line-height:1.35;margin:7px 0}
+#brief span{font:800 13px monospace;letter-spacing:1px;color:#fff0bb;white-space:pre}
+#briefStory{font-size:13px}
+#briefRule{display:inline-block;color:#ffec8e;margin-top:7px}
+#enterDaily,#redraft{width:100%;height:45px;margin-bottom:13px;font-size:17px}
+.dayBar,#dayRows div,#yesterday:not(:empty){display:flex;align-items:center;justify-content:space-between;gap:8px}
+.dayBar{font-size:16px}
+.dayNote,#briefs{font-weight:600;font-size:13px;color:#595576}
+#briefs{margin:7px 0 12px;color:#313190}
+#briefs summary{cursor:pointer}
+#week div{margin-top:4px;border-top:1px dashed #c0baaa;display:grid;grid-template-columns:40px 1fr;align-items:center}
+#week span{font-size:12px;grid-column:2}
+#dayStatus:not(:empty){color:#483080;border-radius:5px;background:#e7dfff;padding:6px 9px;margin-bottom:6px}
+#yesterday:not(:empty){justify-content:start;background:#fff;border:2px solid;border-radius:8px;overflow:hidden}
+#yesterday img{width:35%}
+#yesterday b{display:block;overflow-wrap:anywhere}
+#refreshDaily,#offerGhost{color:#413fb7;font-size:14px}
+#dayRows{font-size:14px;max-height:195px;overflow:auto;margin-bottom:8px}
+#dayRows div{border-top:1px dashed #b6ab9e;padding:4px}
+#dayRows bdi{flex:1;overflow:hidden;text-overflow:ellipsis}
+.myDay{background:#c8ffd9}
+#withdrawDaily{font-size:13px;margin:5px 0 12px}
+#boardBadge{font-size:14px;border:2px solid var(--ink);border-radius:6px;background:#fffaf2;padding:5px 6px;max-width:100%}
+#myRank{flex-wrap:wrap}
+.rankAuthor{min-width:0;text-align:left}
+.rankAuthor .nickname{display:block;overflow:hidden;text-overflow:ellipsis}
+.rankBadge{display:block;font:700 12px/1.4 system-ui;color:#86502d}
+#panel[data-view=end]:has(.acaEntry) #sheet{max-height:clamp(128px,calc(100dvh - 562px),470px)}
+@media(min-width:761px) and (min-height:631px){#panel[data-view=end]:has(.acaEntry) #sheet{max-height:clamp(310px,calc(100dvh - 145px),510px)}}
+#dailyModes{display:flex;gap:8px;margin-bottom:12px}
+#dailyModes button{flex:1;min-width:0;margin:0;height:44px;padding-inline:5px;white-space:nowrap}
+#dailyModes #enterDaily{flex:1.6;font-size:16px}
+#freeChoice{background:#a2f5cd}
+#week button{display:grid;grid-template-columns:40px 1fr;align-items:center;width:100%;margin:0;background:none;border:0;border-top:1px dashed #d4c8b0;box-shadow:none;text-align:left;padding:3px 0;height:auto}
+#panel[data-view=practice]{width:min(435px,100%)}
+#topicList{display:grid;gap:8px;padding-bottom:11px}
+#topicList button{display:flex;text-align:left;justify-content:space-between;padding:7px 9px;height:auto;border-left:8px solid var(--topic);background:#fffdf4}
+#topicList b,#topicList small{display:block}
+#topicList small{color:#565377;font-size:12px}
+#topicList span{color:var(--topic);font-size:13px;white-space:nowrap}
+#themeNow{color:#373487;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;font-size:13px}
+footer:has(#themeNow:not([hidden])) :is(.keys,.finger){display:none}
+footer:has(#themeNow:not([hidden])) #bonusClock{flex:none;font-size:11px;padding-inline:4px}
+#wardrobe[data-bags]{position:relative}
+#wardrobe[data-bags]::after{content:attr(data-bags);position:absolute;right:-6px;top:-10px;font-size:11px;line-height:17px;width:17px;color:white;border:2px solid var(--ink);border-radius:20px;background:#ca255a}
+@media(orientation:portrait) and (max-height:650px){
+ #panel[data-view=club] #club{gap:5px;margin-bottom:2px}
+ #panel[data-view=club] .actions{padding:2px 8px 10px}
+ #clubPad button{height:37px}
+}
+#earnedBag{display:block;margin:-7px auto 5px;color:#804116;font-size:13px;height:27px}
+#panel[data-view=end]:has(#earnedBag) #shareInfo:empty{min-height:9px}

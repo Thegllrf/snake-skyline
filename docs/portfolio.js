@@ -40,7 +40,8 @@
 
   function makeSheet(game, date) {
     const {edges,first,last,steps}=game.drawing();
-    const score=game.score;
+    const topic=game.daily||game.practice;
+    const score=game.score+(topic?game.designBonus(topic.metric):0);
     const base=document.createElement('canvas');
     base.width=1080; base.height=1350;
     const c=base.getContext('2d');
@@ -63,16 +64,17 @@
     rect(61,56,20,5,paper);rect(61,56,5,12,paper);
     rect(61,65,20,4,paper);rect(76,65,5,12,paper);rect(61,73,20,4,paper);
     label('SNAKE SKYLINE',104,78,33,blue,415,mono);
-    const stamp=[date.getFullYear(),pad(date.getMonth()+1),pad(date.getDate())].join('.');
+    const stamp=game.daily?game.daily.day.replaceAll('-','.'):[date.getFullYear(),pad(date.getMonth()+1),pad(date.getDate())].join('.');
     label(stamp,1026,78,32,ink,340,mono,700,'right');
     rect(54,104,972,4,ink);
     label('一条蛇的作品集',47,228,110,ink,792,sans,950);
-    // Red double-line studio seal.
-    c.save();c.translate(935,212);c.rotate(-.135);c.strokeStyle=red;
+    const mark=game.seal?'#ae740c':red;
+    c.save();c.translate(935,212);c.rotate(-.135);c.strokeStyle=mark;
+    if(game.seal)rect(-78,-76,156,152,'#fff1b9');
     c.lineWidth=6;c.strokeRect(-78,-76,156,152);
     c.lineWidth=2;c.strokeRect(-69,-67,138,134);
-    label(score>=10?'准予':'继续',0,-6,54,red,122,sans,900,'center');
-    label(score>=10?'毕业':'深造',0,52,54,red,122,sans,900,'center');
+    label(game.seal?'金桂':game.score>=10?'准予':'继续',0,-6,54,mark,122,sans,900,'center');
+    label(game.seal?'获奖':game.score>=10?'毕业':'深造',0,52,54,mark,122,sans,900,'center');
     c.restore();
     label('设计师',55,309,36,blue,145);
     rect(184,275,3,40,blue);
@@ -166,7 +168,7 @@
     dot(420,974,10,red);label('终点',443,985,28);
     label(steps+' STEPS',1027,986,31,ink,380,mono,700,'right');
     rect(54,1014,972,4,ink);
-    label('本局得分',54,1082,33);
+    label(game.daily?'竞赛得分':game.practice?'练习得分':'本局得分',54,1082,33);
     label(pad(score),49,1194,111,blue,241,mono,900);
     rect(313,1056,2,144,'#bcc1c1');
     rect(54,1238,731,2,ink);
@@ -174,7 +176,7 @@
       !score?'尚未开工，就碰到了规划红线。':
       score>=10?'毕业了。那栋楼还在等验收。':
       score%2?'这一处退台，是为了够到那个包。':'老师，我刚跟旁边的楼交流过了。';
-    const caption=game.bonusCount>0?'偷刷医药费 '+game.bonusCount+' 次 · +'+game.bonusCount*5+' 分':quip;
+    const caption=topic?(game.daily?'每日赛 · ':'自由选题 · ')+topic.title:game.bonusCount>0?'偷刷医药费 '+game.bonusCount+' 次 · +'+game.bonusCount*5+' 分':quip;
     label(caption,54,1301,39,ink,735);
     rect(815,1041,222,222,'#fff');
     qr.forEach((row,y)=>[...row].forEach((bit,x)=>{
@@ -188,13 +190,19 @@
     return (name,mine)=>{
       paint.drawImage(base,0,0);
       const ranked=mine && mine.name===name;
-      const note=ranked && mine.score!==score?'全球排名 · 最高 '+mine.score+' 分':'全球排名';
+      const board=game.practice?'设计加分':game.daily?'每日赛排名':'全球排名';
+      const note=ranked && mine.score!==score?board+' · 最高 '+mine.score+' 分':board;
       paint.fillStyle=ink;paint.font='800 45px '+sans;
-      paint.fillText(name||'匿名同学',211,312,605);
+      const credit=game.credit;
+      paint.fillText(name||'匿名同学',211,312,credit?470:605);
+      if(credit){
+        paint.textAlign='right';paint.fillStyle='#764415';paint.font='800 30px '+sans;
+        paint.fillText('「'+credit+'」',1022,311,310);paint.textAlign='left';
+      }
       paint.font='800 33px '+sans;paint.fillText(note,361,1082,425);
       paint.fillStyle=ranked?blue:'#657084';
       paint.font=ranked?'900 111px '+mono:'800 72px '+sans;
-      paint.fillText(ranked?'#'+mine.rank:'未上榜',355,1194,432);
+      paint.fillText(game.practice?'+'+game.designBonus(topic.metric):ranked?'#'+mine.rank:'未上榜',355,1194,432);
       return out.toDataURL('image/png');
     };
   }
@@ -240,18 +248,23 @@
     const ios=/iP(hone|ad|od)/i.test(ua) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
     const touch=embedded || ios || /Android|Mobile/i.test(ua) || matchMedia('(pointer:coarse)').matches;
     const filename='snake-skyline-'+game.score+'.png';
-    let pending,timer,name,rank,score,url,file,original,sharing=false;
+    let pending,timer,name,rank,score,url,file,original,sharing=false,lastOwner;
+    if(root===document)window.onacademytitlechange=()=>{
+      if(!image.isConnected)return;
+      game.credit=Academy.title();
+      const saved=pending||{author:name,owner:lastOwner};name=null;update(saved.author,saved.owner);flush();
+    };
     function flush() {
       clearTimeout(timer);
       if(!pending)return;
       const {author,owner}=pending;
       pending=null;
       if(name===author && rank===owner?.rank && score===owner?.score && url)return;
-      name=author;rank=owner?.rank;score=owner?.score;
+      lastOwner=owner;name=author;rank=owner?.rank;score=owner?.score;
       url=render(name,owner);file=null;
       image.src=url;
       image.alt=(name||'匿名同学')+'的天际线作品集，本局 '+game.score+' 分，'+
-        (owner?'全球排名第 '+rank+' 名，最高 '+score+' 分':'未上榜')+(game.bonusCount?'，偷刷医药费 '+game.bonusCount+' 次':'');
+        (owner?(game.daily?'每日赛排名第 ':'全球排名第 ')+rank+' 名，最高 '+score+' 分':'未上榜')+(game.bonusCount?'，偷刷医药费 '+game.bonusCount+' 次':'');
       if(original?.isConnected){original.src=url;original.alt=image.alt;}
       info.textContent='';
     }
