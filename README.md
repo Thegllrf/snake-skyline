@@ -4,7 +4,7 @@
 
 **[▶ 在线玩《一条蛇的作品集》](https://thegllrf.github.io/snake-skyline/)**　·　[🏆 全球排行榜](https://snake-skyline-scores.handymedal256.chatgpt.site/)
 
-欢迎报考[蛇蛇建筑学院](https://thegllrf.github.io/snake-skyline/guide.html)。这款在线贪吃蛇叫 **Snake Skyline**。蛇一撞墙，走过的路线就会画进城市天际线，变成你的建筑作品集。[下载扫码邀请卡](https://thegllrf.github.io/snake-skyline/share.png)，发给朋友同场答辩。
+欢迎报考[蛇蛇建筑学院](https://thegllrf.github.io/snake-skyline/guide.html)。这款在线贪吃蛇叫 **Snake Skyline**。蛇一撞墙，走过的路线就会画进城市天际线，变成你的建筑作品集。[下载扫码邀请卡](https://thegllrf.github.io/snake-skyline/share.png?v=2)，发给朋友同场答辩。
 
 首页先别急着开局，看看待机小剧场里的蛇怎么逛街购物、刷医药费、给主播送爱心。点「换装」，条纹衫、机甲、小鸡、霸总随便挑。点一下页面就有原创 8-bit 配乐，音符和喇叭分别控制音乐和音效。
 
