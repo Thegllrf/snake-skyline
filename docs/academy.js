@@ -2,8 +2,13 @@
 (() => {
   'use strict';
   const levels = [
-    [-Infinity, '留学中介'], [800, '建筑本科生'], [1000, '自费硕士'],
-    [1200, '全奖博士'], [1400, '青年教授'], [1600, '建筑系主任'], [1800, '普利兹克奖得主']
+    [-Infinity, '留学中介', '同学，你这个背景，咱们冲一下。'],
+    [800, '建筑本科生', '楼还没封顶，发际线先退台了。'],
+    [1000, '康奈尔水硕', '导师说水太多，我改报了滨水建筑。'],
+    [1200, '清华驻校骑手', '一天进三次清华，每次都得报尾号。'],
+    [1400, '家父基金合伙人', '天使轮三百万，尽调在饭桌上做的。'],
+    [1600, '直播间名誉老公', '她喊了声家人们，你连婚房都画好了。'],
+    [1800, '留学中介董事长', '终于靠学历赚到钱了。别人的。']
   ];
   const brands = ['LV', 'Chanel', 'Gucci', 'Dior'];
   const daily = [
@@ -289,12 +294,14 @@
       meter.value = Math.max(0,state.rating - start);
       meter.setAttribute('aria-label','当前段位进度');
       panel.append(meter,el('span','','距「' + next[1] + '」还差 ' + (next[0] - state.rating) + ' 分'));
-    } else panel.append(el('span','','学术生涯已登顶，欢迎回校剪彩。'));
+    } else panel.append(el('span','','段位已满。下一届新生归你招了。'));
     const ranges = el('details','acaLevels');
     ranges.append(el('summary','','段位表 · 仅实时真人对局计分'));
-    levels.forEach(([min,name],i) => {
+    levels.forEach(([min,name,quip],i) => {
       const row = el('div', i === rank ? 'acaCurrent' : '');
-      row.append(el('span','',name),el('span','acaNumber',i === 0 ? '< 800' : i === 6 ? '1800+' : min + '–' + (levels[i+1][0]-1)));
+      const max = levels[i+1]?.[0];
+      row.append(el('b','',name),el('span','acaNumber',i === 0 ? '< '+max : max ? min + '–' + (max-1) : min+'+'),el('small','',quip));
+      if(i===rank)row.setAttribute('aria-current','true');
       ranges.append(row);
     });
     const list = progress(), count = list.filter(a => a.unlocked).length;

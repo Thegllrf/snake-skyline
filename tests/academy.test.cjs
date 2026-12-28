@@ -28,7 +28,7 @@ const unlocked = id => badge(id).unlocked;
 test('all Elo boundaries, offline cache and default rating', () => {
   const {init} = setup();
   assert.equal(academy.rating(), 1000);
-  const names = ['留学中介','建筑本科生','自费硕士','全奖博士','青年教授','建筑系主任','普利兹克奖得主'];
+  const names = ['留学中介','建筑本科生','康奈尔水硕','清华驻校骑手','家父基金合伙人','直播间名誉老公','留学中介董事长'];
   for (const [i,n] of [800,1000,1200,1400,1600,1800].entries()) {
     assert.equal(academy.tier(n-1),names[i]);
     assert.equal(academy.tier(n),names[i+1]);
@@ -37,7 +37,7 @@ test('all Elo boundaries, offline cache and default rating', () => {
   academy.rating(Infinity);
   init();
   assert.equal(academy.rating(),1555);
-  assert.equal(academy.tier(academy.rating()),'青年教授');
+  assert.equal(academy.tier(academy.rating()),'家父基金合伙人');
 });
 
 test('defence uses actual cells and bends, excluding the failed move', () => {

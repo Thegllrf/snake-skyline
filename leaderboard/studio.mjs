@@ -42,13 +42,17 @@ export async function studio(request,db,Game) {
       return row?send({ok:true}):fail('best',409);
     }
     if(!['today','enter','withdraw'].includes(action))return fail('invalid');
-    const brief=Game.brief(day),statements=[];
+    const brief={...Game.brief(day),rules:3},statements=[];
     if(action==='enter'){
       const name=typeof d.name==='string'?d.name.normalize('NFKC').trim():'';
       if(!validName(name))return fail('name');
       if(day!==d.day)return fail('closed',409);
-      if(game?.cols!==15||game.rows!==17||game.seed!==brief.seed||game.rules!==2||game.race!==undefined)return fail('replay',422);
-      const verified=Game.verifiedGame(game);
+      if(game?.cols!==15||game.rows!==17||game.seed!==brief.seed||game.race!==undefined)return fail('replay',422);
+      // A tab opened before the upgrade may finish an ordinary round. Never let
+      // it choose the old physics or claim a route that depends on a clipped tail.
+      if(game.rules!==brief.rules&&game.rules!==2)return fail('replay',422);
+      const verified=Game.verifiedGame({...game,rules:brief.rules});
+      if(game.rules!==brief.rules&&(!verified||verified.bccHits))return fail('rules',409);
       if(!verified)return fail('replay',422);
       const points=verified.score+verified.designBonus(brief.metric);
       statements.push(db.prepare('INSERT INTO daily(day,player,name,points,score,achieved,drawing) VALUES(?,?,?,?,?,?,?) '+

@@ -60,6 +60,7 @@
   Academy.init({panel,read,save,home});
   window.addEventListener('academytitle',()=>window.onacademytitlechange?.());
   const studio=makeStudio({panel,read,save,playerKey:ranks.playerKey,begin:beginDuel,duel});
+  const chase=window.makeBccChase?.(beep,studio.bccLine);
   window.Bags?.init({panel,read,save,practice:studio.practice});
   function bagCount(){
     const n=window.Bags?.count();
@@ -184,6 +185,7 @@
     updateClock();
   }
   function updateClock(){
+    chase?.sync(game,before);
     const topic=game.daily||game.practice,now=$('themeNow');
     now.hidden=!topic||game.state!=='playing';
     if(!now.hidden){
@@ -265,7 +267,7 @@
     if(game.state==='playing') pause();
     if(type==='global') return ranks.showGlobal();
     if (type==='help') {
-      panel(type, '玩法说明', '知道了', '<p>用方向键、WASD、手机十字键或滑动转向。撞墙或咬到自己就结束，不能原地掉头。</p><p>吃到一个金色标志得 1 分，卡通身体长一格。差 1 分毕业时，标志变成毕业证。满 10 分自动戴上学位帽。</p><p>第 8 步出现限时老奶奶，10 秒内追上她加 5 分。退场 17 秒后再来，暂停不计时。</p><p>空格键或轻点棋盘暂停。实时联机中，对手不跟着暂停。两人同时追同一位老奶奶，服务器先确认的玩家拿走 5 分。</p><p>网页版得 1 分就能留名上榜。上榜后作品图会带上排名。点“一键分享”发图，点“最高”可重开最近 5 局的结算页，补录成绩。</p><p><a href="guide.html" target="_blank" rel="noopener">蛇蛇建筑学院 · 查看玩法与扫码邀请卡 ↗</a></p>');
+      panel(type, '玩法说明', '知道了', '<p>用方向键、WASD、手机十字键或滑动转向。撞墙或咬到自己就结束，不能原地掉头。</p><p>吃到一个金色标志得 1 分，卡通身体长一格。差 1 分毕业时，标志变成毕业证。满 10 分自动戴上学位帽。</p><p>第 8 步出现限时老奶奶，10 秒内追上她加 5 分。退场 17 秒后再来，暂停不计时。</p><p>每日赛和自由选题中，长到 8 节可能被 BCC 抽查。黄标倒数 5 步，变红后追你 30 步。被抓一次掉 3 节尾巴，分数保留。</p><p>空格键或轻点棋盘暂停。实时联机中，对手不跟着暂停。两人同时追同一位老奶奶，服务器先确认的玩家拿走 5 分。</p><p>网页版得 1 分就能留名上榜。上榜后作品图会带上排名。点“一键分享”发图，点“最高”可重开最近 5 局的结算页，补录成绩。</p><p><a href="guide.html" target="_blank" rel="noopener">蛇蛇建筑学院 · 查看玩法与扫码邀请卡 ↗</a></p>');
     } else {
       const list=history.map((entry,i)=>{
         const date=new Date(entry.time), stamp=[date.getMonth()+1,date.getDate()].map(two).join('/')+' '+[date.getHours(),date.getMinutes()].map(two).join(':');
@@ -666,6 +668,9 @@
     background(ready,t);
     if(ready){drawIdle(ctx,game,grid,t,skin,face);return;}
     duel.draw(now,reduced.matches);
+    const blend=before&&!reduced.matches?Math.min(1,Math.max(0,(now-stepStart)/(nextTick-stepStart))):1;
+    // Place pursuit effects below all pickups and the player, even mid-step.
+    if(game.rules===3)chase?.draw(ctx,game,grid,blend,t);
     const f=game.food;
     if(f)Art.food(ctx,(f.x+.5)*grid,(f.y+.5+.04*Math.sin(t/230))*grid,grid*.98,f.kind);
     const b=duel.bonus(game);
@@ -675,7 +680,6 @@
       const y=b.y+(ease?(walk.from.y-b.y)*ease:0);
       Art.bonus(ctx,x,y,grid,game.cols,game.rows,b,t);
     }
-    const blend=before&&!reduced.matches?Math.min(1,Math.max(0,(now-stepStart)/(nextTick-stepStart))):1;
     const points=game.snake.map((a,i)=>{
       const b=before?.[i]||before?.[i-1]||a;
       return {x:(b.x+(a.x-b.x)*blend+.5)*grid,y:(b.y+(a.y-b.y)*blend+.5)*grid};

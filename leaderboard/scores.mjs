@@ -108,6 +108,8 @@ export async function scores(request, db, Game) {
       const name = typeof data.name === 'string' ? data.name.normalize('NFKC').trim() : '';
       if (!/^[\p{L}\p{N}][\p{L}\p{M}\p{N} _·.-]{0,11}$/u.test(name)) return fail('name');
       const inRoom = data.game?.race!==undefined;
+      // Chase replays belong to the daily board. Tail loss changes later collisions.
+      if(data.game?.rules===3)return fail('replay',422);
       let finished;
       try {
         finished = inRoom ? await verifiedRace(db,Game,data.game,data.roomKey) : Game.verifiedGame(data.game);

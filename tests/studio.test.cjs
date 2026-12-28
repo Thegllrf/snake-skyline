@@ -22,16 +22,17 @@ async function setup(t){
     return body;
   };
 }
-function run(seed){
-  const g=new Game(15,17,seed);g.start();
+function run(seed,rules=2){
+  const g=new Game(15,17,seed,rules);g.start();
   while(g.state==='playing')g.step();
-  const {moves,score,cols,rows,rules}=g;
+  const {moves,score,cols,rows}=g;
   return {seed,moves,score,cols,rows,rules};
 }
 test('daily rollover, shared replay, theme bonus, PB, withdrawal and rejects wrong day/seed/score',async t=>{
   const api=await setup(t);
   const {brief}=await api('today'),{day,seed,metric}=brief;
-  const game=run(seed);
+  assert.equal(brief.rules,3);
+  const game=run(seed,brief.rules);
   const payload={day,name:'评委',game};
   const r=await api('enter',payload);
   assert.equal(r.mine.points,game.score+Game.verifiedGame(game).designBonus(metric));
@@ -41,10 +42,33 @@ test('daily rollover, shared replay, theme bonus, PB, withdrawal and rejects wro
   assert.equal(tie.rows.length,2);
   assert.equal(JSON.stringify(tie.rows).includes('moves'),false);
   await api('enter',{...payload,day:'2010-01-02'},409);
-  await api('enter',{...payload,game:run((seed^1)>>>0)},422);
+  await api('enter',{...payload,game:run((seed^1)>>>0,brief.rules)},422);
   await api('enter',{...payload,game:{...game,score:333}},422);
   assert.equal((await api('withdraw')).rows.length,1);
   assert.equal((await api('today')).mine,null);
+});
+test('daily chase replays are authoritative and isolated from global scores, ghosts and old tabs',async t=>{
+  const api=await setup(t);
+  const original=Date.now;
+  t.after(()=>{Date.now=original;});
+  Date.now=()=>Date.parse('2024-01-02T00:00:00Z');
+  const {brief}=await api('today');
+  const game={cols:15,rows:17,rules:brief.rules,seed:brief.seed,moves:'rrrrrdddruuuuulddddddddluurrrr',score:3,bonusCount:0};
+  const replay=Game.verifiedGame(game);
+  assert.equal(replay.bccHits,1);
+  const payload={day:brief.day,name:'蛇同学',game};
+  const {mine}=await api('enter',payload);
+  assert.equal(mine.points,3+replay.designBonus(brief.metric));
+  await api('enter',{...payload,game:{...game,rules:2}},409);
+  await api('enter',{...payload,game:{...game,score:8}},422);
+  await api('enter',{...payload,game:{...game,rules:1}},422);
+  await api('enter',{...payload,game:run(brief.seed,2)},200,'b');
+  await api('submit',payload,422);
+  await api('publishGhost',payload,422);
+  Date.now=()=>Date.parse('2024-01-02T16:00:00Z');
+  const next=await api('today');
+  assert.deepEqual(next.winner.drawing,replay.drawing());
+  await api('enter',payload,409);
 });
 test('all seven themes use the same calculation for HUD and completed replay',()=>{
   const topics=Array.from({length:7},(_,i)=>Game.brief('2024-01-0'+(i+1)));

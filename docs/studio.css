@@ -53,6 +53,11 @@
 #topicList b,#topicList small{display:block}
 #topicList small{color:#565377;font-size:12px}
 #topicList span{color:var(--topic);font-size:13px;white-space:nowrap}
+.bccNotice{display:flex;align-items:center;gap:10px;margin:0 0 12px;padding:8px 10px;border:2px solid #50263e;border-radius:8px;background:#ffe4cc;color:#50263e;font-size:14px;line-height:1.4}
+.bccNotice img{flex:none;width:44px;height:44px;border:2px solid var(--ink);border-radius:50%}
+.bccNotice b{display:block;color:#a02141}
+.bccNotice span{font-weight:600}
+.bccVerdict{display:block;margin-top:3px;color:#ffbbbd;font-size:13px}
 #themeNow{display:flex;align-items:center;gap:4px;min-width:0;color:#373487;white-space:nowrap;font-size:13px}
 #themeNow span{overflow:hidden;text-overflow:ellipsis}
 footer:has(#themeNow:not([hidden])) :is(.keys,.finger){display:none}

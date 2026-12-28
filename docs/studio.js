@@ -4,8 +4,25 @@
   const endpoint='https://snake-skyline-scores.handymedal256.chatgpt.site/api/studio';
   const errors={closed:'已过北京时间零点，请回每日赛查看新题。',name:'昵称用 1–12 个字，以文字或数字开头。',
     best:'请先用这一局刷新全球榜纪录。',removed:'回放已撤下，换位对手吧。',replay:'走法未通过核验。',
+    rules:'每日赛规则已更新，请刷新网页后重开。旧作品仍可保存。',
     full:'房间满了。',missing:'房间已过期或房号有误。',busy:'房间忙，正在同步。',late:'本局准备已结束。',invalid:'请检查特别对战房号。'};
   const el=(tag,text,cls='')=>{const node=document.createElement(tag);node.textContent=text;node.className=cls;return node;};
+  const verdicts={
+    reuse:'你跟学妹，校警跟你', edge:'对象漏气了', turns:'工牌比你先下班',
+    height:'学历被打假了', line:'清华只认取餐码', bonus:'医保卡被冻结了', gifts:'老婆问你哪位'
+  };
+  const bccLine=g=>verdicts[(g.daily||g.practice)?.metric]||'学历被打假了';
+  function notice(){
+    const box=el('div','','bccNotice'),face=el('img',''),copy=el('div','');
+    face.src='bcc.png';face.alt='';
+    copy.append(el('b','BCC 随机抽查'),el('span','长到 8 节就可能被盯上。黄标预警，红标追你 30 步。被抓断尾 3 节，分数照留。'));
+    box.append(face,copy);
+    return box;
+  }
+  function showHits(g){
+    if(!g.bccHits)return;
+    $('matchResult').append(el('span','BCC 抓到 '+g.bccHits+' 次 · 尾巴 −'+g.bccLost+' 节 · '+bccLine(g),'bccVerdict'));
+  }
   window.makeStudio=({panel,save,read,playerKey,begin,duel})=>{
     async function post(action,fields={}){
       if(location.protocol==='file:')throw new Error('请到网页版参加联机活动。');
@@ -25,6 +42,7 @@
       panel('practice','自由选题','返回每日赛',`
         <p class="dayNote">七题随时开练，成绩只记在这台设备。正式排名和每日称号请参加当天竞赛。</p>
         <div id="topicList"></div>`);
+      $('topicList').before(notice());
       const selected=themes.find(t=>t.metric===metric);
       for(const t of selected?[selected,...themes.filter(v=>v!==selected)]:themes){
         const b=el('button','');b.dataset.metric=t.metric;
@@ -44,7 +62,9 @@
     }
     function play(brief,training=false){
       duel.clear();
-      const g=new SnakeGame(15,17,brief?.seed);
+      // Follow the server's advertised rules across a rolling update. Local topics
+      // always have the chase, while the rotating board keeps its regular rules.
+      const g=new SnakeGame(15,17,brief?.seed,(training||brief?.rules===3)?3:2);
       if(training)g.practice=brief;
       else if(brief)g.daily=brief;
       else g.revision=0;
@@ -61,6 +81,9 @@
         <div class="dayBar">今日榜单 <button id="refreshDaily" class="plain">刷新</button></div>
         <div id="dayRows"></div><button id="withdrawDaily" hidden>撤下我的每日赛作品</button>`);
       const status=$('dayStatus'),rows=$('dayRows'),start=$('enterDaily'),off=$('withdrawDaily');
+      const warning=notice();
+      warning.hidden=true;
+      $('dailyModes').after(warning);
       $('freeChoice').onclick=e=>practice(null,e);
       let fetching=false,loaded=false;
       async function load(action='today'){
@@ -78,6 +101,7 @@
           $('briefStory').textContent=brief.story;
           $('brief').style.setProperty('--dayColor',brief.color);
           $('briefRule').textContent=brief.rule;
+          warning.hidden=brief.rules!==3;
           const week=$('week');week.replaceChildren();
           for(let i=0;i<7;i++){
             const date=new Date(Date.parse(brief.day+'T00:00Z')+i*86400000).toISOString().slice(0,10);
@@ -129,6 +153,7 @@
       const record=Math.max(read('practice.'+metric,0),points);
       save('practice.'+metric,record);
       $('matchResult').textContent=title+' · 加分 +'+bonus+' · 练习 '+points+' 分';
+      showHits(g);
       $('publish').hidden=true;
       $('entryHint').textContent='本题最佳 '+record+' 分 · 自由练习不计入每日榜';
       const input=$('handle');input.value=read('nickname','');
@@ -140,6 +165,7 @@
       const extra=g.designBonus(g.daily.metric),points=g.score+extra;
       const detail=$('matchResult');
       detail.textContent=g.daily.title+' · 设计加分 +'+extra+' · 竞赛分 '+points;
+      showHits(g);
       button.textContent='交图';handle.value=read('nickname','');
       hint.textContent='交图公开昵称、竞赛分和路线图。仅参加每日赛。';
       let mine;
@@ -216,6 +242,6 @@
       };
       root.append(button);
     }
-    return {post,daily,dailyResult,client,play,ghosts,offerGhost,practice,practiceResult,themes};
+    return {post,daily,dailyResult,client,play,ghosts,offerGhost,practice,practiceResult,themes,bccLine};
   };
 })();

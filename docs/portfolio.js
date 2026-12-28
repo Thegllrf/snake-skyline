@@ -205,7 +205,10 @@
       score>=10?'毕业了。那栋楼还在等验收。':
       score%2?'这一处退台，是为了够到那个包。':'老师，我刚跟旁边的楼交流过了。';
     const caption=topic?(game.daily?'每日赛 · ':'自由选题 · ')+topic.title:game.bonusCount>0?'偷刷医药费 '+game.bonusCount+' 次 · +'+game.bonusCount*5+' 分':quip;
-    label(caption,54,1301,39,ink,735);
+    if(topic&&game.bccHits){
+      label(caption,54,1282,34,ink,735);
+      label('被 BCC 抓到 '+game.bccHits+' 次 · 断尾 '+game.bccLost+' 节',54,1322,30,red,735);
+    }else label(caption,54,1301,39,ink,735);
     rect(815,1041,222,222,'#fff');
     qr.forEach((row,y)=>[...row].forEach((bit,x)=>{
       if(bit==='1')rect(839+x*6,1065+y*6,6,6,ink);

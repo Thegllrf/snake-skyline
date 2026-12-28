@@ -5,10 +5,12 @@
   const brands = ['LV', 'Chanel', 'Gucci', 'Dior'];
   const moveNames = { u: 'up', r: 'right', d: 'down', l: 'left' };
   const validSeed = n => Number.isInteger(n) && n >= 0 && n <= 0xffffffff;
+  const validRules = (rules, cols, rows) => rules === 1 || rules === 2 ||
+    (rules === 3 && cols === 15 && rows === 17);
   const spawn = (cols, rows) => ({x: Math.floor((cols - 1) / 2), y: Math.floor(rows / 2)});
   const bonusLifetime = 10000, walkInterval = 900, respawnInterval = 17000;
 
-  // Separate Mulberry32 streams keep bonus activity independent of the food RNG.
+  // Food, bonuses and BCC use separate Mulberry32 streams.
   function randomStream(seed) {
     return () => {
       seed = (seed + 0x6d2b79f5) >>> 0;
@@ -23,6 +25,8 @@
     #seed;
     #random;
     #bonusRandom;
+    #bccRandom;
+    #bccNext;
     #cooldown;
     #walkTime;
     #brandIndex;
@@ -32,7 +36,7 @@
         throw new RangeError('The starting snake and first pickup need at least 9 columns and 1 row.');
       }
       if (!validSeed(seed)) throw new RangeError('Expected a uint32 seed.');
-      if (rules !== 1 && rules !== 2) throw new RangeError('Unknown game rules.');
+      if (!validRules(rules, cols, rows)) throw new RangeError('Unknown game rules.');
       this.#seed = seed;
       this.cols = cols;
       this.rows = rows;
@@ -106,10 +110,12 @@
       if (!replay || typeof replay !== 'object' || Array.isArray(replay)) return null;
       const { cols, rows, seed, moves, score, rules = 1 } = replay;
       if (!((cols === 24 && rows === 14) || (cols === 15 && rows === 17)) ||
-          (rules !== 1 && rules !== 2) || !validSeed(seed) || !Number.isInteger(score) ||
-          score < 0 || score > (cols * rows - 5) * (rules === 2 ? 5 : 1) ||
+          !validRules(rules, cols, rows) || !validSeed(seed) || !Number.isInteger(score) ||
           typeof moves !== 'string' || !moves.length || moves.length > 30000 ||
           /[^urdl]/.test(moves)) return null;
+      // A clipped tail can grow again, so board area alone no longer bounds the score.
+      const maxPickups = rules === 3 ? moves.length : cols * rows - 5;
+      if (score < 0 || score > maxPickups * (rules === 1 ? 1 : 5)) return null;
 
       const game = new SnakeGame(cols, rows, seed, rules);
       game.start();
@@ -126,6 +132,10 @@
     reset() {
       this.#random = randomStream(this.#seed);
       this.#bonusRandom = randomStream(this.#seed ^ 0xb7e15162);
+      this.#bccRandom = this.rules === 3 ? randomStream(this.#seed ^ 0xbcc57e31) : null;
+      this.#bccNext = 0;
+      this.bcc = null;
+      this.bccHits = this.bccLost = 0;
       this.#cooldown = 0;
       this.#walkTime = 0;
       this.#brandIndex = 0;
@@ -236,15 +246,18 @@
       if (this.snake.length === this.cols * this.rows) {
         this.food = null;
         this.bonus = null;
+        this.bcc = null;
         this.state = 'won';
         return 'won';
       }
       if (caught) {
         this.food.kind = this.#foodKind();
-        return 'bonus';
+      } else {
+        if (eating) this.food = this.nextFood();
+        if (this.rules >= 2) this.#advanceBonus(elapsed);
       }
-      if (eating) this.food = this.nextFood();
-      if (this.rules === 2) this.#advanceBonus(elapsed);
+      if (this.rules === 3) this.#advanceBcc();
+      if (caught) return 'bonus';
       if (!eating) return 'move';
       return this.score % 10 === 0 ? 'graduate' : 'eat';
     }
@@ -258,6 +271,64 @@
       this.#cooldown = respawnInterval;
     }
 
+    #dismissBcc() {
+      this.bcc = null;
+      this.#bccNext = this.moves.length + 45;
+    }
+
+    #advanceBcc() {
+      const head = this.snake[0], b = this.bcc;
+      if (!b) {
+        if (this.snake.length < 8 || this.moves.length < this.#bccNext) return;
+        this.#bccNext = this.moves.length + 12;
+        if (this.#bccRandom() >= 0.5) return;
+        // Even a straight sprint cannot reach the marker during its five warning steps.
+        const occupied = new Set(this.snake.map(p => p.y * this.cols + p.x));
+        occupied.add(this.food.y * this.cols + this.food.x);
+        if (this.bonus) occupied.add(this.bonus.y * this.cols + this.bonus.x);
+        const cells = [];
+        for (let i = 0; i < this.cols * this.rows; i++) {
+          if (occupied.has(i)) continue;
+          const x = i % this.cols, y = Math.floor(i / this.cols);
+          const distance = Math.abs(x - head.x) + Math.abs(y - head.y);
+          if (distance >= 7 && distance <= 10) cells.push(i);
+        }
+        if (!cells.length) return;
+        const cell = cells[Math.floor(this.#bccRandom() * cells.length)];
+        this.bcc = {x: cell % this.cols, y: Math.floor(cell / this.cols), warning: 5, remaining: 30};
+        return;
+      }
+      if (b.warning) {
+        b.warning--;
+        return;
+      }
+
+      // A head entering BCC's current cell is caught before BCC can move away.
+      b.remaining--;
+      if (b.remaining % 2 === 0 && (b.x !== head.x || b.y !== head.y)) {
+        let best = Infinity, next;
+        for (const [dx, dy] of Object.values(directions)) {
+          const x = b.x + dx, y = b.y + dy;
+          if (x < 0 || y < 0 || x >= this.cols || y >= this.rows ||
+              (x === this.food.x && y === this.food.y) ||
+              (x === this.bonus?.x && y === this.bonus.y)) continue;
+          const distance = (x - head.x) ** 2 + (y - head.y) ** 2;
+          if (distance < best) {
+            best = distance;
+            next = {x, y};
+          }
+        }
+        if (next) Object.assign(b, next);
+      }
+      if (this.snake.some(p => p.x === b.x && p.y === b.y)) {
+        const lost = Math.min(3, this.snake.length - 5);
+        this.snake.length -= lost;
+        this.bccHits++;
+        this.bccLost += lost;
+        this.#dismissBcc();
+      } else if (!b.remaining) this.#dismissBcc();
+    }
+
     #advanceBonus(elapsed) {
       if (!this.bonus) {
         if (this.moves.length < 8) return;
@@ -266,6 +337,8 @@
         const head = this.snake[0];
         const occupied = new Set(this.snake.map(p => p.y * this.cols + p.x));
         occupied.add(this.food.y * this.cols + this.food.x);
+        if (this.bcc) occupied.add(this.bcc.y * this.cols + this.bcc.x);
+        if (occupied.size === this.cols * this.rows) return;
         const free = [], nearby = [];
         for (let i = 0; i < this.cols * this.rows; i++) {
           if (occupied.has(i)) continue;
@@ -295,6 +368,7 @@
         const x = b.x + dx, y = b.y + dy;
         if (x < 0 || y < 0 || x >= this.cols || y >= this.rows ||
             (x === this.food.x && y === this.food.y) ||
+            (x === this.bcc?.x && y === this.bcc.y) ||
             this.snake.some(p => p.x === x && p.y === y)) continue;
         b.x = x;
         b.y = y;
@@ -308,6 +382,8 @@
       const taken = new Set(this.snake.map(p => p.y * this.cols + p.x));
       if (this.bonus && taken.size + 1 >= this.cols * this.rows) this.#removeBonus();
       if (this.bonus) taken.add(this.bonus.y * this.cols + this.bonus.x);
+      if (this.bcc && taken.size + 1 >= this.cols * this.rows) this.#dismissBcc();
+      if (this.bcc) taken.add(this.bcc.y * this.cols + this.bcc.x);
       const free = [];
       for (let i = 0; i < this.cols * this.rows; i++) {
         if (!taken.has(i)) free.push(i);

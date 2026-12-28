@@ -295,7 +295,8 @@ test('rules 1, unversioned and rules 2 replays reproduce their own pickups', () 
     assert.deepEqual(after.drawing(), before.drawing());
     assert.equal(after.score - 5 * after.bonusCount, 0);
     assert(SnakeGame.verify({...current, bonusCount:1}));
-    for (const rules of [0, 1, 3, '2', null]) assert(!SnakeGame.verify({...current, rules}));
+    for (const rules of [0, 1, 4, '2', null]) assert(!SnakeGame.verify({...current, rules}));
+    assert.equal(SnakeGame.verify({...current, rules:3}),cols===15);
     assert(!SnakeGame.verify({...current, bonusCount:2}));
     assert(!SnakeGame.verify({...current, score:0}));
   }

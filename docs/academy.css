@@ -40,7 +40,7 @@ button.acaEntry:hover{background:#e0e3ff}
 #panel[data-view="academy"] .panelBar{position:sticky;top:0;z-index:1}
 #panel[data-view="academy"] #panelBody{padding:14px 15px 4px}
 .acaProfile{font:700 14px/1.45 system-ui,sans-serif;color:var(--ink)}
-.acaLine,.acaLevels>div{display:flex;gap:7px;align-items:center;justify-content:space-between}
+.acaLine{display:flex;gap:7px;align-items:center;justify-content:space-between}
 .acaNumber{font:800 14px/1.25 Menlo,Consolas,monospace;white-space:nowrap}
 .acaRank{
   color:#f8f5e5;padding:10px 14px 12px;border:2px solid var(--ink);border-radius:7px;
@@ -59,7 +59,11 @@ button.acaEntry:hover{background:#e0e3ff}
 .acaRank progress::-moz-progress-bar{background:#aff260}
 .acaLevels{margin:6px 0 8px;font-size:13px}
 .acaLevels summary{padding:6px 1px;cursor:pointer;color:#4740b9}
-.acaLevels>div{padding:3px 10px}
+.acaLevels>div{display:grid;grid-template-columns:1fr auto;align-items:center;gap:2px 5px;padding:6px 9px;font-size:14px}
+.acaLevels>div+div{border-top:1px dashed #c6b390}
+.acaLevels b{font-weight:900}
+.acaLevels small{grid-column:1/-1;color:#5d5272;font-size:13px;font-weight:600}
+.acaLevels [aria-current] b::after{content:'当前';display:inline-block;margin-left:6px;padding:1px 5px;vertical-align:2px;border-radius:4px;color:white;background:#473ca4;font-size:11px}
 .acaLevels .acaCurrent{background:#fff0a2;color:#423370;border-radius:5px}
 .acaHeading{padding-top:5px;border-top:2px solid var(--ink)}
 .acaHeading b{font-weight:900;font-size:16px}

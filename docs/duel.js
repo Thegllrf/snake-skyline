@@ -2,7 +2,7 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const endpoint='https://snake-skyline-scores.handymedal256.chatgpt.site/api/rooms';
-  const base='https://thegllrf.github.io/snake-skyline/?v=14';
+  const base='https://thegllrf.github.io/snake-skyline/?v=15';
   const tier=n=>window.Academy?' · '+window.Academy.tier(n):'';
   const directions={u:'up',d:'down',r:'right',l:'left'};
   const liveStep=180;
