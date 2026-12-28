@@ -57,6 +57,47 @@
       return {x:1+Math.min(u,24-u),y,wave,remaining:(56-age)*180,facing:u<12?1:-1};
     }
 
+    // The server selects a Beijing calendar date. Every screen gets a 15×17 board.
+    static brief(day) {
+      const index=Math.floor(Date.parse(day+'T00:00Z')/86400000);
+      const [title,rule,metric,story,color]=[
+        ['康奈尔跟踪学妹','每重访 4 格 +1 分','reuse','学妹走的是环线。第三圈，保安认出了你。','#982e46'],
+        ['香蜜湖玩充气娃娃','每走 3 格外墙 +1 分','edge','湖风八级。沿岸追你的充气室友。','#00685e'],
+        ['CCdesign被开除','每拐 3 次弯 +1 分','turns','离职手续要跑七个部门，工位已经没了。','#3e41a8'],
+        ['广州大学专升本','纵向跨度每 3 层 +1 分','height','学历往上升，电梯今天停运。','#82502a'],
+        ['清华大学外卖员','最长直线每 2 格 +1 分','line','您已到达目的地。请再骑 3 公里。','#63359a'],
+        ['ICU偷医药费','每刷到 1 次医药费，额外 +3 分','bonus','轻点走。结算窗口还没下班。','#116381'],
+        ['创业经费刷给女主播','每吃 2 件普通道具 +1 分','gifts','投资人问火箭在哪。你打开了直播间。','#984075']
+      ][(index+3)%7];
+      return {day,title,rule,metric,story,color,seed:Math.imul(index+1,2654435761)>>>0};
+    }
+
+    designBonus(metric) {
+      if(metric==='gifts')return Math.floor((this.score-5*this.bonusCount)/2);
+      if(metric==='bonus')return 3*this.bonusCount;
+      // Cache visited cells as the HUD advances. A server replay may ask once
+      // at the end instead. Failed steps are never part of the design.
+      if(!this.design){
+        const {x,y}=spawn(this.cols,this.rows);
+        this.design={x,y,n:0,low:y,high:y,last:'',streak:0,seen:new Set([y*this.cols+x]),turns:0,line:0,reuse:0,edge:0};
+      }
+      const s=this.design;
+      const count=this.moves.length-Number(this.state==='over');
+      while(s.n<count){
+        const dir=this.moves[s.n++],[dx,dy]=directions[moveNames[dir]];
+        s.x+=dx; s.y+=dy;
+        const id=s.y*this.cols+s.x;
+        if(s.seen.has(id))s.reuse++;
+        s.seen.add(id);
+        s.low=Math.min(s.low,s.y); s.high=Math.max(s.high,s.y);
+        if(s.last&&s.last!==dir)s.turns++;
+        s.streak=dir===s.last?s.streak+1:1;s.last=dir;s.line=Math.max(s.line,s.streak);
+        if(!s.y||!s.x||s.y===this.rows-1||s.x===this.cols-1)s.edge++;
+      }
+      s.height=s.high-s.low;
+      return Math.floor(s[metric]/{turns:3,height:3,reuse:4,line:2,edge:3}[metric]);
+    }
+
     static verify(replay) {
       return SnakeGame.verifiedGame(replay) !== null;
     }
@@ -90,6 +131,9 @@
       this.#brandIndex = 0;
       this.bonus = null;
       this.bonusCount = 0;
+      this.design = null;
+      this.brands = new Set();
+      this.collision = null;
       this.moves = '';
       const {x, y} = spawn(this.cols, this.rows);
       this.snake = Array.from({ length: 5 }, (_, i) => ({ x: x - i, y }));
@@ -170,6 +214,7 @@
       const occupied = this.snake.length - (eating || caught ? 0 : 1);
       if (x < 0 || y < 0 || x >= this.cols || y >= this.rows ||
           this.snake.some((p, i) => i < occupied && p.x === x && p.y === y)) {
+        this.collision = x < 0 || y < 0 || x >= this.cols || y >= this.rows ? 'wall' : 'self';
         this.state = 'over';
         return 'over';
       }
@@ -182,7 +227,7 @@
         this.bonusCount++;
         this.#removeBonus();
       } else if (eating) {
-        if (this.food.kind !== 'diploma') this.#brandIndex++;
+        if (this.food.kind !== 'diploma') {this.brands.add(this.food.kind);this.#brandIndex++;}
         this.score++;
       } else {
         this.snake.pop();

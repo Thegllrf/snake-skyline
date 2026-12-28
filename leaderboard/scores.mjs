@@ -1,14 +1,14 @@
 // Fetch handler shared by the hosted scoreboard and local SQLite tests.
-import {identity} from './rooms.mjs';
+import {identity,badges} from './rooms.mjs';
 
 const site = 'https://thegllrf.github.io';
 const encoder = new TextEncoder();
-async function fingerprint(data) {
+export async function fingerprint(data) {
   const bytes = await crypto.subtle.digest('SHA-256', encoder.encode(data));
   return Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, '0')).join('');
 }
 
-async function parse(request) {
+export async function parse(request) {
   if (!request.body || Number(request.headers.get('content-length')) > 32768) return null;
   let size = 0, body = '';
   const decoder = new TextDecoder('utf-8', {fatal:true});
@@ -95,11 +95,14 @@ export async function scores(request, db, Game) {
   let player = '', action = 'list';
   if (request.method === 'POST') {
     const data = await parse(request).catch(()=>null);
-    if (!data || !['me','submit','remove'].includes(data.action) ||
+    if (!data || !['me','submit','remove','badge'].includes(data.action) ||
         typeof data.key !== 'string' || !/^[a-f0-9]{64}$/.test(data.key)) return fail('invalid');
     player = await fingerprint(data.key);
     action = data.action;
-    if (action === 'remove') {
+    if (action === 'badge') {
+      if(!badges.includes(data.badge))return fail('invalid');
+      statements.push(db.prepare('UPDATE scores SET badge=? WHERE player=?').bind(data.badge,player));
+    } else if (action === 'remove') {
       statements.push(db.prepare('DELETE FROM scores WHERE player=?').bind(player));
     } else if (action === 'submit') {
       const name = typeof data.name === 'string' ? data.name.normalize('NFKC').trim() : '';
@@ -125,7 +128,7 @@ export async function scores(request, db, Game) {
       statements.push(db.prepare(
         'INSERT INTO scores(player,name,score,run,achieved,work_id,drawing) VALUES(?,?,?,?,?,?,?) '+
         'ON CONFLICT(player) DO UPDATE SET name=excluded.name,score=excluded.score,'+
-        'run=excluded.run,achieved=excluded.achieved,work_id=excluded.work_id,drawing=excluded.drawing '+
+        'run=excluded.run,achieved=excluded.achieved,work_id=excluded.work_id,drawing=excluded.drawing,ghost=NULL '+
         'WHERE excluded.score>scores.score OR (excluded.score=scores.score AND '+
         'scores.work_id IS NULL AND excluded.work_id IS NOT NULL) '+
         'ON CONFLICT(run) DO NOTHING'
@@ -136,8 +139,8 @@ export async function scores(request, db, Game) {
   // A single transaction keeps the returned rank consistent with the visible rows.
   statements.push(
     db.prepare('SELECT COUNT(*) AS n FROM scores'),
-    db.prepare('SELECT name,score,work_id AS work,player=? AS me FROM scores ORDER BY score DESC,achieved,player LIMIT 50').bind(player),
-    db.prepare('SELECT name,score,work_id AS work,1+(SELECT COUNT(*) FROM scores WHERE score>s.score) AS rank FROM scores s WHERE player=?').bind(player)
+    db.prepare('SELECT name,score,badge,work_id AS work,player=? AS me FROM scores ORDER BY score DESC,achieved,player LIMIT 50').bind(player),
+    db.prepare('SELECT name,score,badge,work_id AS work,1+(SELECT COUNT(*) FROM scores WHERE score>s.score) AS rank FROM scores s WHERE player=?').bind(player)
   );
   try {
     const results = await db.batch(statements);
@@ -145,9 +148,9 @@ export async function scores(request, db, Game) {
     const mine = own.results[0] || null;
     if (action === 'submit' && !mine) return fail('duplicate',409);
     let rank = 0;
-    const rows = top.results.map(({name,score,me,work},i)=>{
+    const rows = top.results.map(({name,score,me,work,badge},i)=>{
       if (!i || score !== top.results[i-1].score) rank = i+1;
-      return {rank,name,score,me:Boolean(me),work};
+      return {rank,name,score,me:Boolean(me),work,badge};
     });
     return send({rows,total:total.results[0].n,mine,
       saved:action==='submit' && results[0].meta.changes>0});

@@ -10,6 +10,7 @@ function setup(t) {
   db.exec(readFileSync(require.resolve('../leaderboard/schema.sql'),'utf8'));
   db.exec(readFileSync(require.resolve('../leaderboard/add-works.sql'),'utf8'));
   db.exec(readFileSync(require.resolve('../leaderboard/add-rooms.sql'),'utf8'));
+  db.exec(readFileSync(require.resolve('../leaderboard/add-studio.sql'),'utf8'));
   const binding = {
     prepare(sql) {
       const stmt=db.prepare(sql);

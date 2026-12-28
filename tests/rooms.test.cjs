@@ -15,6 +15,7 @@ async function setup(t) {
   t.after(()=>db.close());
   db.exec(readFileSync(require.resolve('../leaderboard/add-rooms.sql'),'utf8'));
   db.exec(readFileSync(require.resolve('../leaderboard/add-elo.sql'),'utf8'));
+  db.exec(readFileSync(require.resolve('../leaderboard/add-spectate.sql'),'utf8'));
   // This adapter can hold simultaneous reads open until both see the same row.
   let gate;
   const race = () => {
@@ -70,7 +71,7 @@ async function setup(t) {
         for (const flag of ['own','locked']) assert.equal(typeof entry[flag],'boolean');
       }
     } else if (status===200) {
-      assert.deepEqual(Object.keys(room).filter(k=>k!=='ratings').sort(),['a','b','claims','code','expires','listed','lobby','locked',
+      assert.deepEqual(Object.keys(room).filter(k=>!['ratings','watchable','cheers'].includes(k)).sort(),['a','b','claims','code','expires','listed','lobby','locked',
         'mode','now','round','seed','side','start','title']);
       if (room.ratings) {
         assert.deepEqual(Object.keys(room.ratings).sort(),['a','b']);
@@ -83,14 +84,24 @@ async function setup(t) {
       assert(Number.isSafeInteger(room.round) && room.round>=1);
       assert.match(room.code,/^[A-HJ-NP-Z2-9]{8}$/);
       for (const p of [room.a,room.b].filter(Boolean)) {
-        assert.deepEqual(Object.keys(p).sort(),['done','moves','name','ready','score','time']);
+        assert.deepEqual(Object.keys(p).filter(k=>k!=='badge').sort(),['done','moves','name','ready','score','time']);
         assert.equal(typeof p.done,'boolean');
         assert.equal(typeof p.ready,'boolean');
       }
     }
     return room;
   }
-  return {db,request,call,race};
+  async function stands(data,status=200,from=origin) {
+    const {spectate}=await import('../leaderboard/spectate.mjs');
+    const response=await spectate(new Request('https://game.example/api/spectate',{
+      method:'POST',headers:{origin:from},body:JSON.stringify(data),
+    }),binding,Game);
+    const result=await response.json();
+    if(status===null)return response.status;
+    assert.equal(response.status,status,JSON.stringify(result));
+    return result;
+  }
+  return {db,request,call,race,stands};
 }
 
 test('live room has one shared countdown, two independent boards and reconnectable seats',async t=>{
@@ -532,4 +543,113 @@ test('live round ratings survive retries and archive reads while asynchronous ru
   assert.deepEqual((await call(sync(guest,'rrrrrrrr',1))).ratings,first.ratings);
   assert.equal(db.prepare('SELECT count(*) AS n FROM elo_matches').get().n,1);
   assert.equal((await completed(t,'async')).first.ratings,undefined);
+});
+
+test('only public unlocked two-sided opt-in games can be watched, with no private history',async t=>{
+  const {db,call,stands}=await setup(t);
+  const list={action:'list'};
+  await stands(list,403,'https://bad.example');
+  await stands({action:'list',long:'X'.repeat(1024)},400);
+  await stands({action:'sync',moves:'r'},400);
+  for(const [options,allow] of [[{listed:false},true],[{password:'1234'},true],[{spectate:false},true],[{},false],[{},true]]){
+    const {code}=await call({...lobbyRequest,spectate:true,...options});
+    const watch={code,action:'watch'};
+    await stands(watch,404);
+    await call({...guest,code,action:'join',spectate:allow,password:options.password});
+    await stands(watch,404);
+    for(const player of [host,guest])await call({...player,code,action:'ready',ready:true,round:1});
+    if(options.password||options.listed===false||options.spectate===false||!allow){
+      await stands(watch,404);
+      await stands({...other,action:'cheer',code,round:1,kind:'go'},404);
+      assert.deepEqual((await stands(list)).rooms,[]);
+      continue;
+    }
+    const {rooms}=await stands(list);
+    assert.equal(rooms.length,1);
+    assert.deepEqual(Object.keys(rooms[0]).sort(),['aname','ascore','bname','bscore','code','round','title']);
+    const countdown=await stands(watch);
+    assert(countdown.start>countdown.now);
+    assert.equal(countdown.a.tick,0);
+    db.prepare('UPDATE rooms SET seed=86,start=? WHERE code=?').run(Date.now()-6000,code);
+    const game=await call({...host,code,action:'sync',moves:'rrrruuuull'});
+    const state=await stands(watch);
+    assert.equal(state.a.tick,10);
+    assert.equal(state.a.score,game.a.score);
+    assert.equal(state.a.score,6);
+    assert.equal(state.a.cells[0],4*15+9);
+    assert.equal(state.b.tick,0);
+    assert.equal(state.bonus,null);
+    assert.deepEqual(Object.keys(state).sort(),['a','b','bonus','cheers','code','now','round','start','title']);
+    assert.deepEqual(Object.keys(state.a).sort(),['cells','dir','done','food','name','score','tick']);
+    db.prepare('UPDATE rooms SET atime=0,btime=0,start=0 WHERE code=?').run(code);
+    assert.deepEqual((await stands(list)).rooms,[]);
+    await stands(watch,404);
+  }
+});
+
+test('spectator presets are anonymous, rate-limited across concurrent sends, and reset on rematch',async t=>{
+  const {db,call,stands,race}=await setup(t);
+  const {code}=await call({...lobbyRequest,spectate:true});
+  await call({...guest,action:'join',code,spectate:true});
+  for(const player of [host,guest])await call({...player,code,action:'ready',round:1,ready:true});
+  const cheer={action:'cheer',code,round:1,key:other.key,kind:'flower'};
+  await stands({...cheer,kind:'arbitrary user text'},400);
+  await stands({...cheer,key:guest.key},403);
+  await stands({...cheer,round:2},404);
+  const {cheers}=await stands(cheer);
+  assert.equal(cheers.length,1);
+  assert.deepEqual(Object.keys(cheers[0]).sort(),['at','kind']);
+  assert.equal(cheers[0].kind,'flower');
+  assert.equal((await stands(cheer,429)).error,'slow');
+  for(const player of [host,guest]){
+    const r=await call({...player,action:'sync',code});
+    assert.deepEqual(r.cheers,cheers);
+  }
+  const shift=ms=>db.prepare("UPDATE rooms SET cheers=json_set(cheers,'$[0].at',?)").run(Date.now()-ms);
+  shift(1500);
+  await stands(cheer,429);
+  shift(7000);
+  assert.deepEqual((await stands({action:'watch',code})).cheers,[]);
+  race();
+  const results=await Promise.all([stands({...cheer,kind:'go'},null),stands({...cheer,key:'d'.repeat(64)},null)]);
+  assert.deepEqual(results.sort(),[200,429]);
+  assert.equal((await stands({action:'watch',code})).cheers.length,1);
+  db.prepare('UPDATE rooms SET start=?').run(Date.now()-9000);
+  for(const player of [host,guest])await call({...player,action:'sync',moves:'rrrrrrrr',code});
+  assert.equal((await stands({action:'watch',code})).a.done,true);
+  assert.deepEqual((await stands({action:'list'})).rooms,[]);
+  await stands(cheer,404);
+  for(const player of [host,guest])await call({...player,action:'rematch',code,round:1,ready:true});
+  const next=await stands({action:'watch',code});
+  assert.equal(next.round,2);
+  assert.equal(next.a.tick,0);
+  assert.deepEqual(next.cheers,[]);
+  await stands(cheer,404);
+  await stands({action:'watch',code:code+':1'},400);
+});
+
+test('room-only achievement names are opt-in, whitelisted and editable only by the owning seat',async t=>{
+  const {call}=await setup(t);
+  const badges=['医保局重点关注对象','学历通胀','极简主义大师','学术近亲繁殖','消费主义批判','连续创业者','猎榜人'];
+  for(const badge of ['非官方称号',123,null,'<b>']){
+    assert.equal((await call({...lobbyRequest,badge},400)).error,'badge');
+  }
+  const {code,a}=await call({...lobbyRequest,listed:false});
+  assert.equal(a.badge,undefined);
+  const joined=await call({...guest,action:'join',code,badge:badges[0]});
+  assert.equal(joined.b.badge,badges[0]);
+  assert.equal((await call({...guest,action:'join',code})).b.badge,badges[0]);
+  await call({...other,action:'badge',code,badge:badges[1]},403);
+  for(const badge of badges) {
+    const changed=await call({...host,action:'badge',side:'b',code,badge});
+    assert.equal(changed.a.badge,badge);
+    assert.equal(changed.b.badge,badges[0]);
+  }
+  assert.equal((await call({...guest,action:'badge',code,badge:''})).b.badge,undefined);
+  assert.equal((await call({...host,action:'join',code,badge:''})).a.badge,undefined);
+  const r=await call({...host,action:'create',mode:'async',badge:'猎榜人'});
+  await call({...host,action:'sync',code:r.code,moves:'rrrrrrrr'});
+  const replay=await call({...guest,action:'join',code:r.code,badge:'学历通胀'});
+  assert.equal(replay.a.badge,'猎榜人');
+  assert.equal(replay.b.badge,'学历通胀');
 });

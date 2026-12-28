@@ -8,9 +8,11 @@ const directions = {u:'up', r:'right', d:'down', l:'left'};
 const maxBytes = 32768;
 const onlineFor = 15000;
 const heartbeatEvery = 5000;
+// Cosmetic, self-reported local achievements. Never award Elo from these names.
+export const badges=['','医保局重点关注对象','学历通胀','极简主义大师','学术近亲繁殖','消费主义批判','连续创业者','猎榜人','校园绕圈冠军','香蜜湖漂流家','前首席改稿师','学历垂直起飞','五道口单王','医保夜行侠','天使打赏人','七日传奇校友'];
 
-async function parse(request) {
-  if (!request.body || Number(request.headers.get('content-length')) > maxBytes) return null;
+export async function parse(request,limit=maxBytes) {
+  if (!request.body || Number(request.headers.get('content-length')) > limit) return null;
   const stream = request.body.getReader();
   const decoder = new TextDecoder('utf-8', {fatal:true});
   let size = 0, body = '';
@@ -18,7 +20,7 @@ async function parse(request) {
     const {done,value} = await stream.read();
     if (done) break;
     size += value.byteLength;
-    if (size > maxBytes) { await stream.cancel(); return null; }
+    if (size > limit) { await stream.cancel(); return null; }
     body += decoder.decode(value,{stream:true});
   }
   return JSON.parse(body + decoder.decode());
@@ -30,7 +32,18 @@ export async function identity(key) {
   return Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('');
 }
 
-function replay(Game,{mode,seed},moves) {
+// Persist only a board snapshot for viewers. The room's existing verified replay
+// supplies it without running a second simulation on each spectator poll.
+export function snapshot(game) {
+  return {cells:game.snake.map(p=>p.y*game.cols+p.x),food:game.food,dir:game.dir,
+    tick:game.moves.length-(game.state==='over'?1:0)};
+}
+
+export function publicCheers(row,now) {
+  return JSON.parse(row.cheers).filter(e=>e.at>now-6000).map(({kind,at})=>({kind,at}));
+}
+
+function replay(Game,{mode,seed,watchable},moves) {
   const live = mode==='live';
   const game = new Game(15,17,seed,live ? 1 : 2);
   const hits = new Set();
@@ -43,7 +56,8 @@ function replay(Game,{mode,seed},moves) {
     const head = game.snake[0];
     if (target && result!=='over' && head.x===target.x && head.y===target.y) hits.add(target.wave);
   }
-  return {score:game.score,hits,done:Number(game.state === 'over' || game.state === 'won')};
+  return {score:game.score,hits,done:Number(game.state === 'over' || game.state === 'won'),
+    view:watchable?JSON.stringify(snapshot(game)):''};
 }
 
 const readyCutoff = (mode,now) => mode==='live' ? now-120000 : 0;
@@ -52,11 +66,13 @@ function publicRoom(row,side) {
   const now=Date.now(), cutoff=readyCutoff(row.mode,now);
   const player = p => ({
     name:row[p+'name'],moves:row[p+'moves'],score:row[p+'score'],
+    ...(row[p+'title']?{badge:row[p+'title']}:{}),
     done:Boolean(row[p+'done']),time:row[p+'time'],ready:row[p+'ready']>cutoff,
   });
   const {code,mode,seed,expires,start,round} = row;
   return {code:code.slice(0,8),mode,seed,expires,start,round,now,side,claims:JSON.parse(row.claims),
     lobby:Boolean(row.lobby),listed:Boolean(row.listed),
+    ...(row.watchable ? {watchable:true,cheers:publicCheers(row,now)} : {}),
     title:row.title || row.aname+'的房间',locked:Boolean(row.pass),
     a:player('a'),b:row.bkey ? player('b') : null};
 }
@@ -84,7 +100,8 @@ async function voteReady(db,row,side,ready,initial) {
       db.prepare('INSERT INTO rooms(code,'+columns+") SELECT code||':'||round,"+columns+
         ' FROM rooms'+both).bind(...args,cutoff,cutoff),
       db.prepare('UPDATE rooms SET round=round+1,seed=?,start=?,atime=?,btime=?,'+
-        "amoves='',bmoves='',ascore=0,bscore=0,adone=0,bdone=0,claims='{}',aready=0,bready=0"+
+        "amoves='',bmoves='',ascore=0,bscore=0,adone=0,bdone=0,claims='{}',aready=0,bready=0,"+
+        "aview='',bview='',cheers='[]'"+
         both).bind(seed,mode==='live'?now+4500:null,now,now,...args,cutoff,cutoff)
     );
   }
@@ -94,22 +111,22 @@ async function voteReady(db,row,side,ready,initial) {
   return result.at(-1).results[0];
 }
 
-async function create(db,mode,player,name,lobby,listed,access) {
+async function create(db,mode,player,name,lobby,listed,access,watchable,badge) {
   const now = Date.now(), expires = now + (mode === 'live' ? 2 : 168) * 3600000;
   const seed = crypto.getRandomValues(new Uint32Array(1))[0];
   // Amortize bounded cleanup on creation. Never sweep the table for each poll.
   const cleanup = db.prepare('DELETE FROM rooms WHERE code IN '+
     '(SELECT code FROM rooms WHERE expires<=? ORDER BY expires LIMIT 16)').bind(now);
   const withdraw = listed && db.prepare(
-    'UPDATE rooms SET listed=0,aready=0 WHERE akey=? AND listed=1 AND bkey IS NULL'
+    'UPDATE rooms SET listed=0,aready=0,watchable=0 WHERE akey=? AND listed=1 AND bkey IS NULL'
   ).bind(player);
   for (let attempt=0; attempt<3; attempt++) {
     const code = Array.from(crypto.getRandomValues(new Uint8Array(8)),n=>alphabet[n & 31]).join('');
     const insert = db.prepare(
-      'INSERT INTO rooms(code,mode,seed,expires,akey,aname,atime,lobby,listed,seen,title,pass) '+
-      'VALUES(?,?,?,?,?,?,?,?,?,?,?,?) '+
+      'INSERT INTO rooms(code,mode,seed,expires,akey,aname,atime,lobby,listed,seen,title,pass,watchable,atitle) '+
+      'VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?) '+
       'ON CONFLICT(code) DO NOTHING RETURNING *'
-    ).bind(code,mode,seed,expires,player,name,now,Number(lobby),Number(listed),lobby?now:0,access.title,access.pass);
+    ).bind(code,mode,seed,expires,player,name,now,Number(lobby),Number(listed),lobby?now:0,access.title,access.pass,Number(watchable),badge);
     const result = (await db.batch(withdraw?[cleanup,withdraw,insert]:[cleanup,insert])).at(-1);
     if (result.results.length) return result.results[0];
   }
@@ -139,11 +156,12 @@ export async function rooms(request,db,Game) {
 
   const data = await parse(request).catch(()=>null);
   if (!data || typeof data.key !== 'string' || !/^[a-f0-9]{64}$/.test(data.key)) return fail('invalid');
-  const {action,mode,key,moves,round=1,ready,lobby=false,listed=false} = data;
+  const {action,mode,key,moves,round=1,ready,lobby=false,listed=false,badge=''} = data;
   const code = typeof data.code === 'string' ? data.code.trim().toUpperCase() : '';
   const name = typeof data.name === 'string' ? data.name.normalize('NFKC').trim() : '';
   const validName = /^[\p{L}\p{N}][\p{L}\p{M}\p{N} _·.-]{0,11}$/u.test(name);
-  if (!['create','list','join','sync','ready','rematch','unlist'].includes(action)) return fail('invalid');
+  if (!['create','list','join','sync','ready','rematch','unlist','badge'].includes(action)) return fail('invalid');
+  if (!badges.includes(badge)) return fail('badge');
   if (!Number.isSafeInteger(round) || round<1) return fail('invalid');
   if ((action==='rematch' || action==='ready') && (data.round===undefined || typeof ready!=='boolean' || moves!==undefined))
     return fail('invalid');
@@ -172,7 +190,8 @@ export async function rooms(request,db,Game) {
     if (action === 'create') {
       const access=await makeAccess(data,name);
       if (access.error) return fail(access.error);
-      const row = await create(db,mode,player,name,lobby,listed,access);
+      const watchable=data.spectate===true && lobby && listed && !access.pass;
+      const row = await create(db,mode,player,name,lobby,listed,access,watchable,badge);
       return row ? sendRoom(row,'a') : fail('unavailable',503);
     }
 
@@ -181,6 +200,11 @@ export async function rooms(request,db,Game) {
     let row = await read();
     if (!row) return fail('missing',404);
     const side = row.akey===player ? 'a' : row.bkey===player ? 'b' : null;
+    if(side && (action==='badge' || (action==='join' && data.badge!==undefined)) && row[side+'title']!==badge){
+      row=await db.prepare('UPDATE rooms SET '+side+'title=? WHERE code=? AND expires=? AND expires>? AND '+
+        side+'key=? RETURNING *').bind(badge,code,row.expires,Date.now(),player).first();
+      if(!row)return fail('missing',404);
+    }
     if (action === 'join') {
       if (side) return sendRoom(row,side);
       if (row.bkey) return fail('full',409);
@@ -191,11 +215,11 @@ export async function rooms(request,db,Game) {
       if (denied) return fail(denied,denied==='locked'?429:403);
       const now = Date.now();
       const joined = await db.prepare(
-        'UPDATE rooms SET bkey=?,bname=?,btime=?,start=? '+
+        'UPDATE rooms SET bkey=?,bname=?,btime=?,start=?,watchable=watchable*?,btitle=? '+
         'WHERE code=? AND expires>? AND expires=? AND akey=? AND pass=? AND bkey IS NULL '+
         'AND listed=? AND (listed=0 OR seen>?) RETURNING *'
       ).bind(player,name,now,row.mode==='live' && !row.lobby ? now+4500 : null,
-        code,now,row.expires,row.akey,row.pass,row.listed,now-onlineFor).first();
+        Number(data.spectate===true),badge,code,now,row.expires,row.akey,row.pass,row.listed,now-onlineFor).first();
       if (joined) return sendRoom(joined,'b');
       // Two guests may have read the same vacant seat, including a retried join.
       row = await read();
@@ -205,12 +229,13 @@ export async function rooms(request,db,Game) {
     }
 
     if (!side) return fail('invalid',403);
+    if (action==='badge') return sendRoom(row,side);
     if (action==='unlist') {
       if (side!=='a') return fail('invalid',403);
       if (row.bkey) return fail('full',409);
       if (!row.listed) return sendRoom(row,side);
       const removed=await db.prepare(
-        'UPDATE rooms SET listed=0,aready=0 WHERE code=? AND akey=? AND bkey IS NULL AND expires>? RETURNING *'
+        'UPDATE rooms SET listed=0,aready=0,watchable=0 WHERE code=? AND akey=? AND bkey IS NULL AND expires>? RETURNING *'
       ).bind(code,player,Date.now()).first();
       return removed ? sendRoom(removed,side) : fail('full',409);
     }
@@ -266,9 +291,9 @@ export async function rooms(request,db,Game) {
       const score = game.score + Object.values(claims).filter(owner=>owner===side).length * 5;
       const now = Date.now();
       const saved = await db.prepare(
-        'UPDATE rooms SET '+side+'moves=?, '+side+'score=?, '+side+'done=?, '+side+'time=?, claims=? '+
+        'UPDATE rooms SET '+side+'moves=?, '+side+'score=?, '+side+'done=?, '+side+'time=?, claims=?, '+side+'view=? '+
         'WHERE code=? AND round=? AND expires>? AND '+side+'key=? AND '+side+'moves=? AND claims=? RETURNING *'
-      ).bind(moves,score,game.done,now,JSON.stringify(claims),code,round,now,player,previous,row.claims).first();
+      ).bind(moves,score,game.done,now,JSON.stringify(claims),game.view,code,round,now,player,previous,row.claims).first();
       if (saved) return sendRoom(saved,side);
       row = await read();
       if (!row) return fail('missing',404);
