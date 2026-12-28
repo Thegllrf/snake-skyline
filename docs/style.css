@@ -129,9 +129,11 @@ body.large #cabinet{width:min(99vw,calc((100svh - 208px)*var(--scale) + 28px))}
 #handle{min-width:0;flex:1;font:inherit;font-size:16px;padding:7px 10px;height:42px;border:2px solid var(--ink);border-radius:6px;box-shadow:inset 0 3px #d7d5d0;background:#fffefa;color:var(--ink);user-select:text;-webkit-user-select:text}
 #handle:focus{outline:3px solid #6b6fea;outline-offset:1px}
 #entry .hint{font-size:13px;color:#575174;line-height:1.55;margin:10px 0 0}
+#entry #viewBest{display:inline;height:auto;color:#3931ac;margin-left:4px;padding:0;font-size:13px;text-decoration:underline}
 button:disabled{cursor:wait;opacity:.6}
 #panelBody .empty{margin:0;padding:36px 0;color:#514c79;text-align:center}
-.bar{font-size:14px;margin:0 0 13px}
+.bar{font-size:14px;margin:0 0 13px;flex-wrap:wrap}
+#population{min-width:max-content}
 .bar>span{flex:1}
 .bar button,.withdraw{height:30px}
 #myRank{background:#27235c;color:#fff7d6;font-size:14px;justify-content:space-between;padding:9px 11px 11px;border-radius:7px;margin-bottom:7px;flex-wrap:wrap}

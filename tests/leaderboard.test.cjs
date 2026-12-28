@@ -51,7 +51,10 @@ test('personal best, ties, privacy and withdrawal',async t=>{
   const board=await call();
   assert.deepEqual(board.rows.map(r=>r.rank),[1,2,2]);
   assert.equal(board.mine,null);
-  assert(board.rows.every(r=>!r.me&&!r.key&&!r.player&&!r.run&&!r.moves));
+  assert(board.rows.every(r=>!r.me&&!r.key&&!r.player&&!r.run&&!r.runId&&!r.moves));
+  const personal=await call({action:'me',key:first.key});
+  assert.equal(personal.mine.runId,call.db.prepare("SELECT run FROM scores WHERE name=?").get(first.name).run);
+  assert.ok(personal.rows.every(r=>!r.runId));
   assert.equal((await call(entry(3))).mine.score,2);
   assert.equal((await call({action:'remove',key:first.key})).total,2);
   assert.equal((await call({action:'me',key:first.key})).mine,null);

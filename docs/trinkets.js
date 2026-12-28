@@ -49,7 +49,7 @@
     fund:'本产品不保本，不保收益，不保就业。家长已阅读并同意。',
     emperor:'仅具备同等学历的人才可以看见里面的内容。'
   };
-  const storage='skyline.trinkets';
+  const storage=window.SkylineProfiles?.key('trinkets')??'skyline.trinkets';
   const unlockKey=storage+'.emperor';
   let selected={},unlocked=false;
   try{

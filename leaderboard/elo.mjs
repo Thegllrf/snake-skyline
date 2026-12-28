@@ -35,12 +35,13 @@ export async function standings(db, row) {
   const {akey, bkey = null} = row;
   const players = [akey, akey, bkey, bkey];
   let result;
-  if (row.mode === 'live' && akey && bkey && akey !== bkey && row.adone && row.bdone) {
+  const aForfeit=row.adone>1, bForfeit=row.bdone>1;
+  if (row.mode === 'live' && akey && bkey && akey !== bkey && row.adone && row.bdone && !(aForfeit&&bForfeit)) {
     // An archive is named CODE:ROUND. Expiry stays fixed across rematches
     // and distinguishes a future room that happens to reuse the same code.
     const [code, archive] = row.code.split(':');
     const id = [code, archive || row.round || 1, row.expires ?? 0].join(':');
-    const points = row.ascore === row.bscore ? K / 2 : row.ascore > row.bscore ? K : 0;
+    const points = aForfeit ? 0 : bForfeit ? K : row.ascore === row.bscore ? K / 2 : row.ascore > row.bscore ? K : 0;
     const [, saved] = await db.batch([
       db.prepare(settle).bind(...players, id, points, id, akey, bkey),
       db.prepare('SELECT arating,brating,delta FROM elo_matches WHERE match_id=?').bind(id),

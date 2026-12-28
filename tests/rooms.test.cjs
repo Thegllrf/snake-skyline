@@ -26,7 +26,7 @@ async function setup(t) {
   const binding = {
     prepare(sql) {
       const stmt = db.prepare(sql);
-      return {bind(...args) {
+      return {all:()=>({results:stmt.all()}),bind(...args) {
         return {
           async first() {
             const row = stmt.get(...args);
@@ -37,7 +37,7 @@ async function setup(t) {
             }
             return row ?? null;
           },
-          all() {return {results:stmt.all(...args)};},
+          all() {return stmt.columns().length?{results:stmt.all(...args)}:{meta:stmt.run(...args)};},
         };
       }};
     },
@@ -70,6 +70,8 @@ async function setup(t) {
         assert.deepEqual(Object.keys(entry).sort(),['code','locked','name','own','title']);
         for (const flag of ['own','locked']) assert.equal(typeof entry[flag],'boolean');
       }
+    } else if (status===200 && data.action==='leave') {
+      assert.deepEqual(room,{left:true});
     } else if (status===200) {
       assert.deepEqual(Object.keys(room).filter(k=>!['ratings','watchable','cheers'].includes(k)).sort(),['a','b','claims','code','expires','listed','lobby','locked',
         'mode','now','round','seed','side','start','title']);
@@ -84,7 +86,7 @@ async function setup(t) {
       assert(Number.isSafeInteger(room.round) && room.round>=1);
       assert.match(room.code,/^[A-HJ-NP-Z2-9]{8}$/);
       for (const p of [room.a,room.b].filter(Boolean)) {
-        assert.deepEqual(Object.keys(p).filter(k=>k!=='badge').sort(),['done','moves','name','ready','score','time']);
+        assert.deepEqual(Object.keys(p).filter(k=>!['badge','deadline','forfeit'].includes(k)).sort(),['done','moves','name','ready','score','time']);
         assert.equal(typeof p.done,'boolean');
         assert.equal(typeof p.ready,'boolean');
       }
@@ -101,7 +103,7 @@ async function setup(t) {
     assert.equal(response.status,status,JSON.stringify(result));
     return result;
   }
-  return {db,request,call,race,stands};
+  return {db,request,call,race,stands,binding};
 }
 
 test('live room has one shared countdown, two independent boards and reconnectable seats',async t=>{
@@ -407,6 +409,26 @@ test('failed round reset rolls back both the archive and the triggering ready vo
 const lobbyRequest={...host,action:'create',mode:'live',lobby:true,listed:true};
 const listRequest={action:'list',key:guest.key};
 
+test('rejoining changes only the owning seat ID, retaining custom titles and existing room progress',async t=>{
+  const {call}=await setup(t);
+  const {code}=await call(lobbyRequest);
+  const rename=(player,name,room=code)=>({key:player.key,name,action:'join',code:room});
+  const renamed=await call(rename(host,'新房主'));
+  assert.equal(renamed.a.name,'新房主');
+  assert.equal(renamed.title,'新房主的房间');
+  assert.equal((await call(listRequest)).rooms[0].name,'新房主');
+  const joined=await call(rename(guest,'小飞'));
+  await call({...guest,action:'ready',code,round:1,ready:true});
+  const changed=await call(rename(guest,' 小雨 '));
+  assert.deepEqual(changed.b,{...joined.b,name:'小雨',ready:true});
+  assert.equal(changed.a.name,'新房主');
+  await call(rename(guest,' '),400);
+  await call(rename(other,'抢座'),409);
+  assert.equal((await call(rename(guest,undefined))).b.name,'小雨');
+  const custom=await call({...lobbyRequest,title:'设计大赛'});
+  assert.equal((await call(rename(host,'新同学',custom.code))).title,'设计大赛');
+});
+
 test('manual lobby requires two fresh votes for first start and protects the countdown from retries',async t=>{
   const {db,call,race}=await setup(t);
   const {code}=await call({...lobbyRequest,listed:false});
@@ -664,4 +686,125 @@ test('joining the same room with a changed ID keeps both seats and the custom ro
   assert.equal(renamed.b.name,guest.name);
   assert.equal((await call({...guest,action:'join',name:'新同学',code})).b.name,'新同学');
   await call({...guest,action:'join',name:'???',code},400);
+});
+test('leaving the live lobby clears both votes, releases the guest, keeps locked rooms locked',async t=>{
+  const {call}=await setup(t);
+  const password='goodpassword';
+  const {code}=await call({...lobbyRequest,password});
+  const vote=player=>({...player,action:'ready',round:1,code,ready:true});
+  const leave=player=>({...player,action:'leave',round:1,code});
+  await call(vote(host));
+  await call({...guest,action:'join',code,password,badge:'猎榜人'});
+  await call(leave(other),403);
+  await call(leave(guest));
+  const vacant=await call({...host,action:'sync',code});
+  assert.equal(vacant.a.ready,false);
+  assert.equal(vacant.b,null);
+  assert.equal((await call(listRequest)).rooms[0].code,code);
+  await call({...other,action:'join',code},403);
+  const admitted=await call({...other,action:'join',code,password});
+  assert.equal(admitted.b.name,other.name);
+  assert.equal(admitted.b.badge,undefined);
+  assert.equal(admitted.b.ready,false);
+  await call(leave(guest),403);
+  await call(vote(other));
+  await call(vote(host));
+  await call(leave(other),409);
+  assert.equal((await call({...host,action:'sync',code})).b.name,other.name);
+});
+
+test('a 181 second pause can resume and both players receive one verdict',async t=>{
+  const {call,db}=await setup(t);
+  const {code}=await call(lobbyRequest);
+  await call({...guest,action:'join',code});
+  for(const p of [host,guest])await call({...p,action:'ready',code,round:1,ready:true});
+  db.prepare('UPDATE rooms SET start=?,atime=?,btime=?').run(...[200000,200000,181000].map(ms=>Date.now()-ms));
+  const waiting=await call({...host,action:'sync',code,moves:'rrrrrrrr'});
+  assert(waiting.b.deadline>waiting.now);
+  const still=await call({...host,action:'sync',code});
+  assert(!still.b.done);
+  const ended=await call({...guest,action:'sync',code,moves:'rrrrrrrr'});
+  assert.equal(ended.b.score,1);
+  const result=await call({...host,action:'sync',code});
+  assert.deepEqual(ended.ratings,result.ratings);
+  assert.equal(ended.ratings.a.delta,0);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM elo_matches').get().n,1);
+});
+
+test('resignation never awards the leader a win or accepts stale votes and cannot change a finished replay',async t=>{
+  const {call,db,race}=await setup(t);
+  const {code}=await call(lobbyRequest);
+  const resign={...guest,code,action:'resign',round:1};
+  await call({...guest,action:'join',code});
+  await call(resign,400);
+  for(const p of [host,guest])await call({...p,action:'ready',code,round:1,ready:true});
+  db.prepare('UPDATE rooms SET start=?').run(Date.now()-10000);
+  await call({...guest,action:'sync',code,moves:'rrrr'});
+  await call({...host,action:'sync',code,moves:'uuuuuuuuu'});
+  await call({...resign,key:other.key},403);
+  await call({...resign,round:2},400);
+  race();
+  const [a,b]=await Promise.all([call(resign),call(resign)]);
+  assert.equal(a.b.forfeit,'resign');
+  assert.equal(a.b.score,1);
+  assert.equal(a.a.score,0);
+  assert.equal(a.ratings.a.delta,16);
+  assert.deepEqual(a.ratings,b.ratings);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM elo_matches').get().n,1);
+  await call({...guest,action:'sync',code,moves:'rrrrrrrr'},422);
+  for(const p of [host,guest])await call({...p,action:'rematch',code,round:1,ready:true});
+  await call(resign,400);
+  assert.equal((await call({...host,action:'sync',code})).round,2);
+  const otherRoom=await call({...host,action:'create',mode:'async'});
+  await call({...resign,key:host.key,code:otherRoom.code},400);
+});
+
+test('timeout settles once, preserves the losing seat and accepts one verified late replay even after rematch',async t=>{
+  for(const rematch of [false,true]){
+    const {call,db,race,binding}=await setup(t);
+    const {code}=await call(lobbyRequest);
+    await call({...guest,action:'join',code});
+    for(const p of [host,guest])await call({...p,action:'ready',code,round:1,ready:true});
+    db.prepare('UPDATE rooms SET seed=86,start=?').run(Date.now()-12000);
+    await call({...guest,action:'sync',code,moves:'rrrruuuu'});
+    await call({...host,action:'sync',code,moves:'rrrrrrrr'});
+    db.prepare('UPDATE rooms SET start=?,btime=?').run(Date.now()-245000,Date.now()-241000);
+    race();
+    const [a,b]=await Promise.all([host,guest].map(p=>call({...p,action:'sync',code})));
+    assert.equal(a.b.forfeit,'timeout');
+    assert.equal(a.ratings.a.delta,16);
+    assert.deepEqual(b.ratings,a.ratings);
+    if(rematch)for(const p of [host,guest])await call({...p,action:'rematch',code,round:1,ready:true});
+    const late={...guest,code,action:'sync',round:1,moves:'rrrruuuu'+'l'.repeat(12)};
+    await call({...late,moves:'rrrrrrrr'},422);
+    await call({...late,moves:'rrrruuuul'},422);
+    await call({...late,key:other.key},403);
+    race();
+    const [x,y]=await Promise.all([call(late),call(late)]);
+    assert.deepEqual(x.b,y.b);
+    assert.equal(x.b.forfeit,'timeout');
+    assert.equal(x.b.score,6);
+    assert.equal(x.claims[0],'b');
+    assert.equal(x.b.moves,late.moves);
+    assert.deepEqual(x.ratings,a.ratings);
+    for(const schema of ['schema','add-works','add-studio']){
+      db.exec(readFileSync(require.resolve('../leaderboard/'+schema+'.sql'),'utf8'));
+    }
+    const {scores}=await import('../leaderboard/scores.mjs');
+    const send=await scores(new Request('https://game.example/api/scores',{method:'POST',
+      body:JSON.stringify({action:'submit',name:'补交',key:'e'.repeat(64),roomKey:guest.key,publishDrawing:true,
+        game:{cols:15,rows:17,rules:1,moves:x.b.moves,bonusCount:1,score:6,seed:x.seed,race:{code,round:1,side:'b'}}})}),
+      binding,Game);
+    assert.equal(send.status,200);
+    assert.equal((await send.json()).mine.score,6);
+    await call({...late,moves:'rrrruuuuu'+'u'.repeat(4)},422);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM elo_matches').get().n,1);
+    if(rematch){
+      const next=await call({...host,action:'sync',code});
+      assert.equal(next.round,2);
+      assert.equal(next.b.moves,'');
+      assert.equal(next.b.score,0);
+      assert.deepEqual(next.claims,{});
+    }
+  }
 });

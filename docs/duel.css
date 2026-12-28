@@ -41,6 +41,9 @@ body #cabinet.paired{width:min(96vw,1350px,calc((100svh - 322px)*var(--scale)*2 
 #copyRoom{font-size:14px}
 #matchResult:not(:empty){font-size:14px;color:#ffea8f;background:#27275b;border-radius:6px;padding:6px 9px;margin:7px 0;overflow-wrap:anywhere}
 #matchResult button{margin-left:8px;height:29px}
+#matchResult #refreshDuel{font-size:13px;margin-block:3px;color:#27275b;background:#fff3c6}
+#livePauseHint{color:#524d72;text-align:center;font-size:14px}
+#resignRound{display:flex;margin:8px auto 15px;color:#89194d;background:#ffd7d3}
 #panel[data-view=room] #panelBody{padding-bottom:9px}
 #countdown{display:block;text-align:center;font:900 44px Menlo,monospace;color:#3c3fa9}
 @media(max-width:740px),(max-height:620px){

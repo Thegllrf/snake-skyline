@@ -2,7 +2,7 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const endpoint='https://snake-skyline-scores.handymedal256.chatgpt.site/api/rooms';
-  const base='https://thegllrf.github.io/snake-skyline/?v=16';
+  const base='https://thegllrf.github.io/snake-skyline/?v=17';
   const tier=n=>window.Academy?' · '+window.Academy.tier(n):'';
   const directions={u:'up',d:'down',r:'right',l:'left'};
   const liveStep=180;
@@ -12,6 +12,16 @@
     offline:'房主已离开，换个房间试试。',missing:'房间不存在或已过期。',full:'这个房间已经满员。',waiting:'房主还没跑完，等一会再来。',
     replay:'记录和服务器不一致，请从大厅重进房间。'};
   const opposite=s=>s==='a'?'b':'a';
+  const reason=p=>p?.forfeit==='resign'?'认输':p?.forfeit==='timeout'?'超时':'';
+  function countdownFor(r,p){
+    if(!p?.deadline||p.done)return '';
+    const sec=Math.max(0,Math.ceil((p.deadline-r.now)/1000));
+    return Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');
+  }
+  function waitingFor(r,p){
+    const left=countdownFor(r,p);
+    return left&&r.now-Math.max(r.start,p.time)>5000?'对手暂停或断线 · '+left+' 后判负':'对手还在跑';
+  }
   function advance(g,moves,limit=moves.length){
     while(g.state==='playing' && g.moves.length<Math.min(limit,moves.length)){
       const dir=directions[moves[g.moves.length]];
@@ -48,21 +58,24 @@
       leaveStands?.();leaveStands=null;
       window.Stands?.clear();
       const old=session;
-      if(old?.waiting&&old.mode==='live'&&(old.r[old.r.side].ready||old.voting)){
-        post({action:old.r.start===null?'ready':'rematch',code:old.r.code,round:old.r.round,ready:false}).catch(()=>{});
-      }
-      if(old?.waiting&&old.r.listed&&!old.r.b&&old.r.side==='a'){
-        post({action:'unlist',code:old.r.code}).catch(()=>{});
+      if(old?.waiting&&old.mode==='live'){
+        if(old.r.start===null)leaveLobby(old.r);
+        else if(old.r[old.r.side].ready||old.voting){
+          post({action:'rematch',code:old.r.code,round:old.r.round,ready:false}).catch(()=>{});
+        }
       }
       epoch++;clearTimeout(clock);session=null;
       $('cabinet').classList.remove('paired');
       $('rival').hidden=$('matchLabels').hidden=true;
     }
+    function leaveLobby(r){
+      post({action:'leave',code:r.code,round:r.round}).catch(()=>{});
+    }
     async function post(fields){
       const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),5500);
       try{
         const response=await fetch(endpoint,{method:'POST',body:JSON.stringify({...fields,key}),
-          signal:controller.signal,referrerPolicy:'no-referrer',credentials:'omit',cache:'no-store'});
+          keepalive:fields.action==='leave',signal:controller.signal,referrerPolicy:'no-referrer',credentials:'omit',cache:'no-store'});
         const r=await response.json();
         if(!response.ok)throw new Error(r.error);
         const rating=r.ratings?.[r.side]?.rating;
@@ -232,7 +245,7 @@
             r=await create('live',listed,$('roomTitle').value,$('roomPassword').value);
           }
           if(!current()){
-            if(r.listed&&r.side==='a'&&!r.b)post({action:'unlist',code:r.code}).catch(()=>{});
+            if(r.lobby&&r.mode==='live'&&r.start===null)leaveLobby(r);
             return;
           }
           save('roomName',r[r.side].name);
@@ -339,7 +352,7 @@
             small.textContent=(id==='a'?'房主':'挑战者')+(rating?' · Elo '+rating.rating+tier(rating.rating):'');
             name.append(small);
           }
-          badge.textContent=!p?'空席':p.ready?'已准备':initial?'未准备':p.done?p.score+' 分':!live&&id==='b'&&!r.a.done?'等待回放':'进行中';
+          badge.textContent=!p?'空席':p.ready?'已准备':initial?'未准备':reason(p)||(p.done?p.score+' 分':!live&&id==='b'&&!r.a.done?'等待回放':'进行中');
           seat.classList.toggle('prepared',!!p?.ready);
           seat.replaceChildren(name,badge);
         }
@@ -356,9 +369,15 @@
           return;
         }
         hint.textContent=!finished ?
-          (!me.done?'房主跑完后，你会自动开始挑战回放。':!r.b?'复制链接邀请好友来挑战。':'等对手跑完，再开下一局。'):
+          (!me.done?'房主跑完后，你会自动开始挑战回放。':!r.b?'复制链接邀请好友来挑战。':
+            live?waitingFor(r,r[s.peer])+'，完赛后再战。':'等对手跑完，再开下一局。'):
           me.ready?(live?'等对手准备，双方就绪后自动倒计时。准备保留 2 分钟。':'等对手准备，下一局依然由房主先跑。'):
           (r[s.peer].ready?'对手已准备！':'双方准备后，')+(live?'倒计时开第 '+(round+1)+' 局。':'下一局房主先跑，好友随后挑战回放。');
+        if(me.forfeit||r[s.peer]?.forfeit){
+          const why=me.forfeit&&r[s.peer].forfeit?'双方弃赛，不计 Elo':
+            me.forfeit?'你已'+reason(me):'对手已'+reason(r[s.peer]);
+          hint.textContent=why+'。'+hint.textContent;
+        }
       }
       async function refresh(ready,badge){
         if(session!==s)return;
@@ -402,8 +421,9 @@
           const value=pendingBadge;pendingBadge=undefined;
           return refresh(undefined,value);
         }
-        clock=setTimeout(()=>refresh(),live&&s.r.b?800:1600);
+        clock=setTimeout(()=>refresh(),document.hidden?8000:live&&s.r.b?800:1600);
       }
+      s.refresh=refresh;
       button.onclick=()=>{queued=false;refresh(!s.r[side].ready);};
       badgeButton.onclick=()=>refresh(undefined,s.r[side].badge?'':worn);
       paint();
@@ -463,6 +483,7 @@
       return game;
     }
     function launch(s){
+      s.launched=true;
       $('rival').hidden=$('matchLabels').hidden=!s.rival;
       $('cabinet').classList.toggle('paired',!!s.rival);
       labels(s);
@@ -475,8 +496,8 @@
       const done=peer?peer.done:['over','won'].includes(s.rival.state);
       const left='你 · '+s.game.score+' 分';
       const opponent=s.mode==='ai'?'AI 建筑师':(s.game.bounty?.name??s.r[s.peer].name).slice(0,6);
-      const right=s.error||opponent+' · '+(peer?.score??s.rival.score)+(done?' 分 已结束':
-        s.mode==='async'||s.mode==='ghost'?' 分 回放':' 分');
+      const right=s.error||(peer?.forfeit?'对手已'+reason(peer):opponent+' · '+(peer?.score??s.rival.score)+(done?' 分 已结束':
+        s.mode==='async'||s.mode==='ghost'?' 分 回放':' 分'));
       if($('leftLabel').textContent!==left)$('leftLabel').textContent=left;
       if($('rightLabel').textContent!==right)$('rightLabel').textContent=right;
     }
@@ -501,15 +522,51 @@
       const waiting=s.r[s.r.side].done;
       if(s.newRound)return;
       const ended=waiting&&s.r[s.peer]?.done;
-      if(waiting && s.r.now-s.r[s.r.side].time>180000)return;
       // Measure from dispatch, not receipt. Stay serial even on slow networks.
       let delay=waiting?8500:2400;
       if(s.mode==='live'){
         const elapsed=performance.now()-(s.sent??performance.now());
-        delay=waiting?1100:Math.max(80,2*liveStep-elapsed);
+        delay=waiting||s.game.state==='paused'?1100:Math.max(80,2*liveStep-elapsed);
         if(s.failures)delay=Math.max(delay,Math.min(4000,500*2**(s.failures-1)));
       }
-      clock=setTimeout(()=>sync(s),ended?(s.mode==='live'?2200:6000):delay);
+      if(ended)delay=s.mode==='live'?6000:12000;
+      if(document.hidden)delay=Math.max(8000,delay);
+      clock=setTimeout(()=>sync(s),delay);
+    }
+    // A background phone can suspend timers. Recheck with the server immediately.
+    function refreshSession(){
+      const s=session;
+      if(document.hidden||!s?.r||s.newRound)return;
+      if(s.refresh)s.refresh();
+      else if(s.game&&s.launched&&!s.stop)sync(s);
+    }
+    document.addEventListener?.('visibilitychange',refreshSession);
+    window.addEventListener?.('online',refreshSession);
+    function pauseHint(s){
+      const hint=$('livePauseHint');
+      if(!hint||s.resigning)return;
+      const left=countdownFor(s.r,s.r[s.r.side]);
+      hint.textContent=s.error||(s.r[s.peer].done&&left?'对手已结束，'+left+' 内未继续将判负。':
+        '可从原房间继续。对手完赛后，连续 4 分钟未移动将判负。');
+    }
+    function pauseOptions(){
+      const s=session;
+      if(s?.mode!=='live'||!s.game||s.r[s.r.side].done)return;
+      const hint=document.createElement('p'),button=document.createElement('button');
+      hint.id='livePauseHint';button.id='resignRound';button.textContent='本局认输';
+      $('panelBody').append(hint,button);pauseHint(s);
+      button.onclick=async()=>{
+        if(s.resigning||session!==s||!confirm('确认本局认输？本局不能上榜，仍可原房再战。'))return;
+        button.disabled=s.resigning=true;
+        hint.textContent='正在确认…';
+        try{
+          const r=await post({action:'resign',code:s.r.code,round:s.r.round});
+          if(session===s&&r[s.r.side].done)enterRoom(r,performance.now());
+        }catch{
+          button.disabled=s.resigning=false;
+          hint.textContent='未确认认输。请检查网络，稍后重试。';
+        }
+      };
     }
     // Serialize updates so a slow reply can never roll back a claim or a move.
     function sync(s){
@@ -522,7 +579,16 @@
           try{
             s.sent=performance.now();
             const moves=s.game.moves===s.r[s.r.side].moves?undefined:s.game.moves;
-            const r=await post({action:'sync',code:s.r.code,round:s.r.round||1,moves});
+            const query={action:'sync',code:s.r.code,round:s.r.round||1};
+            let r;
+            try{r=await post({...query,moves});}
+            catch(e){
+              // The server may already have closed this seat during an outage.
+              // Accept its verdict without replacing a still-active local prefix.
+              if(e.message!=='replay'||s.mode!=='live'||moves===undefined||session!==s)throw e;
+              r=await post(query);
+              if(!r[r.side].forfeit&&(r.round||1)===query.round)throw e;
+            }
             if(session!==s)return;
             if(r.round>(s.r.round||1)){
               s.newRound=r;
@@ -534,10 +600,14 @@
             const previous=s.r.claims;
             s.r=r;s.error='';s.failures=0;
             if(s.mode==='live'){
+              if(r[r.side].forfeit&&['playing','paused'].includes(s.game.state)){
+                s.game.pause();return enterRoom(r,s.sent);
+              }
               s.playback.score=r[s.peer].score;
               if(r[r.side].done&&r[r.side].moves===s.game.moves)s.game.roomConfirmed=true;
               applyClaims(s,previous);
               labels(s);
+              if(s.game.state==='paused')pauseHint(s);
               if(r.watchable)window.Stands?.receive(r);
             }
           }catch(e){
@@ -545,6 +615,7 @@
             s.failures=(s.failures||0)+1;
             s.error=errors[e.message]||'正在重新同步…';
             if(s.mode==='live')$('rightLabel').textContent=s.error;
+            if(s.game.state==='paused')pauseHint(s);
             if(errors[e.message])s.stop=true;
           }
           summary();
@@ -599,8 +670,15 @@
       const friend=s.mode==='ai'?{name:'AI 建筑师',done:true,score:s.rival.score}:
         s.mode==='ghost'?{...s.game.bounty,done:true}:s.r[s.peer];
       const own=s.game.score;
+      const fresh=()=>{
+        const reload=document.createElement('button');
+        reload.id='refreshDuel';reload.textContent='刷新比分';
+        reload.onclick=()=>{s.stop=false;reload.disabled=true;sync(s);};
+        node.append(reload);
+      };
       if(s.r&&!s.r[s.r.side].done){
         node.textContent=s.error||'正在确认本局成绩…';
+        if(s.error)fresh();
         return;
       }
       if(!friend){
@@ -609,10 +687,15 @@
         return;
       }
       $('invite').hidden=true;
-      const title=friend.done?own>friend.score?'你赢了！':own===friend.score?'平局':'惜败！':s.error||'对手还在跑';
+      const me=s.r?.[s.r.side];
+      const title=friend.done?me?.forfeit&&friend.forfeit?'双方弃赛，不计 Elo':
+        me?.forfeit?'你已'+reason(me)+'，本局判负':friend.forfeit?'对手'+reason(friend)+'，你赢了！':
+        own>friend.score?'你赢了！':own===friend.score?'平局':'惜败！':
+        s.error||(s.mode==='live'?waitingFor(s.r,friend):'对手还在跑');
       node.textContent=title+'　你 '+own+' ∶ '+friend.score+' '+friend.name+
         (friend.badge?' · '+friend.badge:'')+
         (friend.ready?' · 对手已准备':'');
+      if(!friend.done)fresh();
       const rating=s.r?.ratings?.[s.r.side];
       if(rating&&rating.delta!=null){
         const score=document.createElement('div');
@@ -629,9 +712,11 @@
       let r;
       if(s){
         if(!s.r[side].done&&!s.stop)await sync(s);
-        if(!s.r[side].done)throw new Error(s.error&&!s.failures?s.error:'房间还没确认成绩，请稍后点「重试上榜」。');
-        r=s.r;
-      }else{
+        if(session===s&&!s.newRound&&!s.r[side].done)throw new Error(s.error&&!s.failures?s.error:'房间还没确认成绩，请稍后点「重试上榜」。');
+        if(s.r[side].done)r=s.r;
+      }
+      // An explicit submission can outlive the results panel or a rematch.
+      if(!r||(r[side].forfeit==='timeout'&&r[side].moves!==g.moves)){
         try{r=await post({action:'sync',code,round:g.race.round||1,moves:g.moves});}
         catch(e){throw new Error(errors[e.message]||'房间暂时连不上，请联网后重试。');}
       }
@@ -649,8 +734,9 @@
       g.roomConfirmed=true;
       return key;
     }
-    return {open,clear,ai,ghost,bonus,tick,draw,summary,restore,confirmRoom,
+    return {open,clear,ai,ghost,bonus,tick,draw,summary,restore,confirmRoom,pauseOptions,
       get live(){return session?.mode==='live';},
+      get aiScore(){return session?.mode==='ai'?session.rival.score:null;},
       get online(){return !!session?.r;},
       get active(){return !!session;},
       finish(){

@@ -8,6 +8,13 @@ const directions = {u:'up', r:'right', d:'down', l:'left'};
 const maxBytes = 32768;
 const onlineFor = 15000;
 const heartbeatEvery = 5000;
+// Real-time only. The clock is the last accepted move (or the common start),
+// not the last poll. An abandoned tab must not keep a finished player waiting.
+const idleLimit = 240000;
+// A timeout can still receive one verified terminal replay for the global
+// board. Retain the forfeit in the room, even after archival and late upload.
+const resigned = 2, timedOut = 3, lateFinish = 4;
+const deadline = (row,p) => Math.max(row.start,row[p+'time']) + idleLimit;
 // Cosmetic, self-reported local achievements. Never award Elo from these names.
 export const badges=['','医保局重点关注对象','学历通胀','极简主义大师','学术近亲繁殖','消费主义批判','连续创业者','猎榜人','校园绕圈冠军','香蜜湖漂流家','前首席改稿师','学历垂直起飞','五道口单王','医保夜行侠','天使打赏人','七日传奇校友'];
 
@@ -67,6 +74,8 @@ function publicRoom(row,side) {
   const player = p => ({
     name:row[p+'name'],moves:row[p+'moves'],score:row[p+'score'],
     ...(row[p+'title']?{badge:row[p+'title']}:{}),
+    ...(row[p+'done']>1?{forfeit:row[p+'done']===resigned?'resign':'timeout'}:{}),
+    ...(row.mode==='live'&&row.start&&!row[p+'done']&&(row.adone||row.bdone)?{deadline:deadline(row,p)}:{}),
     done:Boolean(row[p+'done']),time:row[p+'time'],ready:row[p+'ready']>cutoff,
   });
   const {code,mode,seed,expires,start,round} = row;
@@ -82,7 +91,7 @@ function publicRoom(row,side) {
 async function voteReady(db,row,side,ready,initial) {
   const {code,round,mode}=row,now=Date.now(),cutoff=readyCutoff(mode,now);
   const allowed=' WHERE code=? AND round=? AND expires>? AND '+side+'key=? AND '+
-    (initial?"mode='live' AND lobby=1 AND round=1 AND start IS NULL":'adone=1 AND bdone=1');
+    (initial?"mode='live' AND lobby=1 AND round=1 AND start IS NULL":'adone>0 AND bdone>0');
   const args=[code,round,now,row[side+'key']];
   const vote=side+'ready';
   const statements=[db.prepare('UPDATE rooms SET '+vote+'=?'+allowed+
@@ -160,7 +169,8 @@ export async function rooms(request,db,Game) {
   const code = typeof data.code === 'string' ? data.code.trim().toUpperCase() : '';
   const name = typeof data.name === 'string' ? data.name.normalize('NFKC').trim() : '';
   const validName = /^[\p{L}\p{N}][\p{L}\p{M}\p{N} _·.-]{0,11}$/u.test(name);
-  if (!['create','list','join','sync','ready','rematch','unlist','badge'].includes(action)) return fail('invalid');
+  if (!['create','list','join','sync','ready','rematch','unlist','badge','leave','resign'].includes(action)) return fail('invalid');
+  if ((action==='leave'||action==='resign') && (data.round===undefined||moves!==undefined)) return fail('invalid');
   if (!badges.includes(badge)) return fail('badge');
   if (!Number.isSafeInteger(round) || round<1) return fail('invalid');
   if ((action==='rematch' || action==='ready') && (data.round===undefined || typeof ready!=='boolean' || moves!==undefined))
@@ -215,6 +225,18 @@ export async function rooms(request,db,Game) {
         side+'key=? RETURNING *').bind(badge,code,row.expires,Date.now(),player).first();
       if(!row)return fail('missing',404);
     }
+    if (side && row.mode==='live' && row.start && row.bkey && Boolean(row.adone)!==Boolean(row.bdone)) {
+      // A waiting player, a reconnect or a final upload can observe the deadline.
+      // Compare the latest timestamp in SQL so a racing move resets the clock.
+      const idle=row.adone?'b':'a',now=Date.now();
+      if (now>=deadline(row,idle)){
+        row=await db.prepare('UPDATE rooms SET '+idle+'done=?, '+idle+'time=? '+
+          'WHERE code=? AND expires>? AND round=? AND '+idle+'done=0 AND max(start,'+
+          idle+'time)<=? AND '+side+'key=? RETURNING *')
+          .bind(timedOut,now,code,now,row.round,now-idleLimit,player).first() || await read();
+        if(!row||row[side+'key']!==player)return fail('missing',404);
+      }
+    }
     if (action === 'join') {
       if (side) return sendRoom(row,side);
       if (row.bkey) return fail('full',409);
@@ -239,6 +261,27 @@ export async function rooms(request,db,Game) {
     }
 
     if (!side) return fail('invalid',403);
+    if (action==='leave'){
+      if (row.mode!=='live'||!row.lobby||round!==1||row.round!==round||row.start!==null) return fail('started',409);
+      // A guest releases their seat. A host keeps their room code, but stops
+      // advertising the room. Explicit exit cancels both ready votes.
+      const changes=side==='a'?'listed=0,seen=0,watchable=0':"bkey=NULL,bname=NULL,btime=0,btitle=''";
+      const result=await db.prepare('UPDATE rooms SET aready=0,bready=0,'+changes+
+        ' WHERE code=? AND round=1 AND start IS NULL AND expires>? AND '+side+'key=? AND '+
+        side+'time=? RETURNING code').bind(code,Date.now(),player,row[side+'time']).first();
+      return result?send({left:true}):fail('started',409);
+    }
+    if (action==='resign'){
+      if(row.mode!=='live'||!row.start||!row.bkey||round!==row.round)return fail('invalid');
+      if (!row[side+'done']){
+        const now=Date.now();
+        row=await db.prepare('UPDATE rooms SET '+side+'done=?, '+side+'time=? '+
+          'WHERE code=? AND expires>? AND round=? AND '+side+'key=? AND '+side+'done=0 RETURNING *')
+          .bind(resigned,now,code,now,round,player).first() || await read();
+        if(!row||row.round!==round||row[side+'key']!==player)return fail('missing',404);
+      }
+      return sendRoom(row,side);
+    }
     if (action==='badge') return sendRoom(row,side);
     if (action==='unlist') {
       if (side!=='a') return fail('invalid',403);
@@ -270,12 +313,35 @@ export async function rooms(request,db,Game) {
       }
       return sendRoom(row,side);
     }
+    async function finishLate(old){
+      const previous=old[side+'moves'];
+      if (old.mode!=='live'||old[side+'done']!==timedOut||!moves.startsWith(previous))return fail('replay',422);
+      if(moves.length>Math.floor((Date.now()-old.start)/180)+2)return fail('early',409);
+      const game=replay(Game,old,moves);
+      if(!game?.done)return fail('replay',422);
+      const claims=JSON.parse(old.claims);
+      for(const wave of game.hits)claims[wave]??=side;
+      const score=game.score+Object.values(claims).filter(p=>p===side).length*5;
+      const result=await db.prepare('UPDATE rooms SET '+side+'done=?, '+side+'moves=?, '+side+
+        'score=?,claims=?, '+side+'view=? WHERE code=? AND round=? AND expires>? AND '+side+
+        'key=? AND '+side+'done=? AND '+side+'moves=? AND claims=? RETURNING *')
+        .bind(lateFinish,moves,score,JSON.stringify(claims),game.view,old.code,round,Date.now(),player,
+          timedOut,previous,old.claims).first();
+      if(result)return sendRoom(result,side);
+      // The other submission won, or a rematch just moved this row to the archive.
+      const latest=await db.prepare('SELECT * FROM rooms WHERE code IN (?,?) AND round=? AND expires>? AND '+
+        side+'key=?').bind(code,code+':'+round,round,Date.now(),player).first();
+      if(latest?.[side+'moves']===moves)return sendRoom(latest,side);
+      if(latest?.code===code+':'+round&&latest.code!==old.code&&latest[side+'done']===timedOut)return finishLate(latest);
+      return fail('replay',422);
+    }
     // Legacy clients send moves without a round. They can only confirm round one.
     async function archived() {
       if (round>row.round) return fail('replay',422);
       const old=await db.prepare('SELECT * FROM rooms WHERE code=? AND round=? AND expires>? AND '+
-        side+'key=? AND '+side+'moves=?').bind(code+':'+round,round,Date.now(),player,moves).first();
-      return old ? sendRoom(old,side) : fail('replay',422);
+        side+'key=?').bind(code+':'+round,round,Date.now(),player).first();
+      if(!old)return fail('replay',422);
+      return old[side+'moves']===moves ? sendRoom(old,side) : finishLate(old);
     }
     if (round!==row.round) return await archived();
     if (moves===row[side+'moves']) return sendRoom(row,side);
@@ -285,6 +351,7 @@ export async function rooms(request,db,Game) {
       const elapsed = Date.now()-row.start;
       if (elapsed<0 || moves.length>Math.floor(elapsed/180)+2) return fail('early',409);
     }
+    if (row[side+'done']===timedOut)return finishLate(row);
     if (row[side+'done'] || !moves.startsWith(row[side+'moves'])) return fail('replay',422);
     const game = replay(Game,row,moves);
     if (!game) return fail('replay',422);
@@ -295,6 +362,7 @@ export async function rooms(request,db,Game) {
     for (let attempt=0; attempt<3; attempt++) {
       const previous = row[side+'moves'];
       if (moves===previous) return sendRoom(row,side);
+      if (row[side+'done']===timedOut)return finishLate(row);
       if (row[side+'done'] || !moves.startsWith(previous)) return fail('replay',422);
       const claims = JSON.parse(row.claims);
       for (const wave of game.hits) claims[wave] ??= side;
@@ -302,7 +370,7 @@ export async function rooms(request,db,Game) {
       const now = Date.now();
       const saved = await db.prepare(
         'UPDATE rooms SET '+side+'moves=?, '+side+'score=?, '+side+'done=?, '+side+'time=?, claims=?, '+side+'view=? '+
-        'WHERE code=? AND round=? AND expires>? AND '+side+'key=? AND '+side+'moves=? AND claims=? RETURNING *'
+        'WHERE code=? AND round=? AND expires>? AND '+side+'key=? AND '+side+'done=0 AND '+side+'moves=? AND claims=? RETURNING *'
       ).bind(moves,score,game.done,now,JSON.stringify(claims),game.view,code,round,now,player,previous,row.claims).first();
       if (saved) return sendRoom(saved,side);
       row = await read();

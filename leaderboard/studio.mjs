@@ -51,7 +51,8 @@ export async function studio(request,db,Game) {
       // A tab opened before the upgrade may finish an ordinary round. Never let
       // it choose the old physics or claim a route that depends on a clipped tail.
       if(game.rules!==brief.rules&&game.rules!==2)return fail('replay',422);
-      const verified=Game.verifiedGame({...game,rules:brief.rules});
+      // The Beijing date selects the design scoring policy, even for a stale tab.
+      const verified=Game.verifiedGame({...game,rules:brief.rules,segmented:brief.segmented});
       if(game.rules!==brief.rules&&(!verified||verified.bccHits))return fail('rules',409);
       if(!verified)return fail('replay',422);
       const points=verified.score+verified.designBonus(brief.metric);

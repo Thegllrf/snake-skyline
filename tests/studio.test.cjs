@@ -37,6 +37,9 @@ test('daily rollover, shared replay, theme bonus, PB, withdrawal and rejects wro
   const r=await api('enter',payload);
   assert.equal(r.mine.points,game.score+Game.verifiedGame(game).designBonus(metric));
   assert.equal(r.mine.rank,1);
+  const renamed=await api('enter',{...payload,name:'新署名'});
+  assert.equal(renamed.mine.name,'新署名');
+  assert.equal(renamed.mine.points,r.mine.points);
   const tie=await api('enter',payload,200,'b');
   assert.equal(tie.mine.rank,1);
   assert.equal(tie.rows.length,2);
@@ -84,6 +87,76 @@ test('all seven themes use the same calculation for HUD and completed replay',()
   for(const {metric} of topics)assert.equal(replay.designBonus(metric),g.designBonus(metric));
   assert(g.designBonus('turns')>0);assert(g.designBonus('reuse')>=2);
   g.reset();assert.equal(g.designBonus('reuse'),0);
+});
+const corner='u'.repeat(8)+'l'.repeat(7),lap='ddrruull';
+function draw(g,moves){
+  for(const ch of moves){
+    const dir={u:'up',r:'right',l:'left',d:'down'}[ch];
+    if(g.dir!==dir)assert(g.turn(dir));
+    assert(g.step());
+    g.designBonus('edge');
+  }
+}
+test('the three loop topics count a location only once per pickup, without changing past drawings',()=>{
+  const topics=Array.from({length:7},(_,i)=>Game.brief('2024-01-0'+(i+1),true));
+  assert.deepEqual(topics.filter(t=>t.segmented).map(t=>t.metric),['reuse','edge','turns']);
+  for(const [day,n,legacy,now] of [
+    ['2026-12-29',50,86,3],['2026-12-30',30,40,1],['2026-12-28',50,98,2]
+  ]){
+    const {metric,seed}=Game.brief(day,true);
+    const g=new Game(15,17,seed,3,true);g.start();
+    draw(g,corner+lap.repeat(2));
+    assert.equal(g.designBonus(metric),now);
+    draw(g,lap.repeat(n-2)+'l');
+    assert.equal(g.designBonus(metric),now);
+    // A +5 bonus lies along the reuse loop. It must not reopen those tiles.
+    assert.equal(g.score,metric==='reuse'?5:0);
+    const record={cols:15,rows:17,rules:3,seed,moves:g.moves,score:g.score};
+    const original=Game.verifiedGame(record);
+    assert.equal(original.designBonus(metric),legacy);
+    assert.deepEqual(original.drawing(),g.drawing());
+    assert.equal(Game.verifiedGame({...record,segmented:true}).designBonus(metric),now);
+  }
+});
+test('a regular pickup reopens visited locations and carries partial progress in HUD and replay',()=>{
+  const {seed}=Game.brief('2026-12-29');
+  const g=new Game(15,17,seed,3,true);g.start();
+  const totals=()=>['edge','turns','reuse'].map(m=>g.designBonus(m));
+  draw(g,corner+lap.repeat(3));
+  assert.deepEqual(totals(),[3,1,2]);
+  draw(g,'d'.repeat(8)+'r'.repeat(11)); // first pickup, at (11, 8)
+  assert.equal(g.score,1);
+  assert.deepEqual(totals(),[5,2,2]);
+  draw(g,'u'.repeat(8)+'l'.repeat(11)+lap);
+  assert.deepEqual(totals(),[10,4,5]);
+  draw(g,lap.repeat(2)+'l');
+  assert.deepEqual(totals(),[10,4,5]);
+  const replay=Game.verifiedGame(g);
+  for(const m of ['reuse','edge','turns','bonus','gifts','height','line']){
+    assert.equal(replay.designBonus(m),g.designBonus(m));
+  }
+  g.reset();
+  assert.deepEqual(totals(),[0,0,0]);
+});
+test('server selects the scoring policy at Beijing midnight regardless of client flags',async t=>{
+  const api=await setup(t);
+  let now=Date.parse('2026-12-28T15:59:59Z');
+  t.mock.method(Date,'now',()=>now);
+  const submit=async (expected,points,bonusCount)=>{
+    const {brief}=await api('today');
+    assert.equal(brief.segmented,expected);
+    assert.equal(brief.rule.includes('吃普通道具'),expected);
+    const game={cols:15,rows:17,seed:brief.seed,moves:corner+lap.repeat(50)+'l',score:5*bonusCount,
+      bonusCount,rules:3,segmented:!expected};
+    const result=await api('enter',{day:brief.day,name:'评委',game});
+    assert.equal(result.mine.points,points);
+    return result;
+  };
+  await submit(false,103,1);
+  now+=1000;
+  const next=await submit(true,3,0);
+  assert.equal(next.winner.points,103);
+  assert.equal(next.winner.brief.segmented,false);
 });
 test('score opt-in and badge are independent; ghost tied to exact best run and owner',async t=>{
   const api=await setup(t);

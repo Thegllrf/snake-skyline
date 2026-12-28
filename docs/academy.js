@@ -12,9 +12,9 @@
   ];
   const brands = ['LV', 'Chanel', 'Gucci', 'Dior'];
   const daily = [
-    ['reuse', '校园绕圈冠军', '校园环线 · 单局重访 8 格'],
-    ['edge', '香蜜湖漂流家', '香蜜湖 · 单局沿外墙走 6 格'],
-    ['turns', '前首席改稿师', '改稿日 · 单局拐弯 6 次'],
+    ['reuse', '校园绕圈冠军', '校园环线 · 单局有效重访 8 格'],
+    ['edge', '香蜜湖漂流家', '香蜜湖 · 单局沿外墙走满 6 个有效格'],
+    ['turns', '前首席改稿师', '改稿日 · 单局有效转弯 6 次'],
     ['height', '学历垂直起飞', '专升本 · 单局纵向跨度 6 层'],
     ['line', '五道口单王', '外卖日 · 一段直线走 4 格'],
     ['bonus', '医保夜行侠', '夜班日 · 单局刷 1 次医药费'],
@@ -315,7 +315,7 @@
         themes = true;
         const heading = el('div','acaLine acaHeading');
         heading.append(el('b','','每日赛称号'),el('span','','已收集 ' + collected + ' / ' + daily.length));
-        root.append(heading,el('div','acaNote','参加当天主题，单局设计加分达到 2 分即可解锁。进度按单局最高加分显示。'));
+        root.append(heading,el('div','acaNote','按当天题面计分，单局设计加分达到 2 分即可解锁。重试取最高分，重复绕圈按题面去重。'));
       }
       const row = el('div','acaBadge' + (a.unlocked ? ' unlocked' : ''));
       const detail = el('div','acaDetail');

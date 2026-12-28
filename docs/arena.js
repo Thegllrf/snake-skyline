@@ -60,7 +60,7 @@
       let readyRequest,mayBeReady=initial.ready[seat],drawnRound,drawnTick;
       $('roomCode').textContent=code;
       $('copyParty').onclick=async()=>{
-        const url=location.origin+location.pathname+'?v=16#club='+code;
+        const url=location.origin+location.pathname+'?v=17#club='+code;
         try{await navigator.clipboard.writeText(url);if(!closed)$('copyParty').textContent='已复制';}
         catch{if(!closed)prompt('复制特别对战链接',url);}
       };

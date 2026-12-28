@@ -12,17 +12,18 @@
   const $ = id => document.getElementById(id);
   const matches = name => /^[\p{L}\p{N}][\p{L}\p{M}\p{N} _·.-]{0,11}$/u.test(name);
   // Only this browser knows the random key used to update or remove its entry.
+  const playerStorage=window.SkylineProfiles?.key('player')??'skyline.player';
   let key;
-  try { key = localStorage.getItem('skyline.player'); } catch {}
+  try { key = localStorage.getItem(playerStorage); } catch {}
   if (!/^[a-f0-9]{64}$/.test(key || '')) key = null;
   window.addEventListener('storage', e=>{
-    if (e.key==='skyline.player' || e.key===null) key=/^[a-f0-9]{64}$/.test(e.newValue || '')?e.newValue:null;
+    if (e.key===playerStorage || e.key===null) key=/^[a-f0-9]{64}$/.test(e.newValue || '')?e.newValue:null;
   });
   function playerKey() {
     if (!key) {
       const id = crypto.getRandomValues(new Uint8Array(32));
       key = Array.from(id,n=>n.toString(16).padStart(2,'0')).join('');
-      try { localStorage.setItem('skyline.player', key); } catch {}
+      try { localStorage.setItem(playerStorage, key); } catch {}
     }
     return key;
   }
@@ -50,12 +51,25 @@
     el.textContent = text;
     return el;
   }
+  // Compare locally with the owner's best. Never send unpublished moves on look-up.
+  async function runId({cols,rows,seed,moves,race}){
+    const parts=[cols,rows,seed,moves];
+    if(race){
+      parts.push(race.code,race.side);
+      if(race.round>1)parts.push(race.round);
+    }
+    const input=new TextEncoder().encode(JSON.stringify(parts));
+    const bytes=new Uint8Array(await crypto.subtle.digest('SHA-256',input));
+    return Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
+  }
 
   function connect({panel,showLocal,read,save,confirmRoom}) {
-    const drafts = new WeakMap();
+    let drafts = new WeakMap(),withdrawn=0;
     function remember(name,previous){
       if(previous&&read('roomName','')===previous)save('roomName',name);
+      if(previous&&name!==previous){drafts=new WeakMap();save('failedEntry',null);}
       save('nickname',name);
+      window.SkylineProfiles?.refresh();
     }
     function showGlobal(initial,notice='') {
       if (!online) {
@@ -66,6 +80,11 @@
         '<div class="bar"><span id="population">世界前 50</span><button id="reloadBoard">刷新</button><button id="toLocal">本机记录</button></div>'+
         '<div id="myRank" role="status" hidden></div><div id="leaderRows" aria-live="polite"></div>');
       const list=$('leaderRows'), mine=$('myRank'), refresh=$('reloadBoard'), total=$('population');
+      if(window.SkylineProfiles){
+        const change=create('button','withdraw','换人');
+        change.id='switchFromBoard';change.onclick=()=>window.SkylineProfiles.open();
+        $('toLocal').after(change);
+      }
       $('toLocal').onclick=showLocal;
       async function load(data,notice='') {
         refresh.disabled=true;
@@ -82,6 +101,7 @@
             remove.title='撤下本浏览器的公开成绩';
             remove.onclick=async()=>{
               if (!confirm('撤下昵称、全球成绩和作品图？本机记录会保留。')) return;
+              withdrawn++;
               remove.disabled=true;
               refresh.disabled=true;
               try {
@@ -184,7 +204,8 @@
         return b&&x===b.x&&y===b.y;
       });
       const pendingReward=()=>touched&&!game.roomConfirmed;
-      let mine=null,submitted=false,busy=false;
+      let mine=null,submitted=false,busy=false,renameOnly=false,signature,edited=false;
+      const identity=online?runId(game).catch(()=>null):null;
       const draftKey=game.seed+'-'+game.moves.length+'-'+(live?game.score-5*game.bonusCount:game.score);
       const pending=read('failedEntry',null);
       handle.value=drafts.get(game)??(pending?.id===draftKey?pending.name:null)??read('nickname',game.playerName||'');
@@ -198,18 +219,28 @@
           '点「上榜」公开昵称、最高分和作品图，参与双年展盲审。';
         const name=author();
         const belongs=mine && mine.name===name;
-        update(name,belongs?mine:null);
+        const exact=belongs&&mine.work&&signature&&signature===mine.runId;
+        update(name,belongs?{...mine,personal:!exact}:null);
         if(busy)return;
         button.hidden=!eligible&&!pendingReward();
         const canAdd=!pendingReward()&&belongs && mine.score===game.score && !mine.work;
         const done=!pendingReward()&&belongs && mine.score>=game.score && !canAdd;
         button.disabled=Boolean(done||busy);
-        const rename=eligible&&!pendingReward()&&name&&mine&&!belongs&&mine.score>=game.score&&
-          (mine.work||mine.score>game.score);
-        button.textContent=rename?'改名':canAdd?'补交作品':done?(mine.score===game.score?'已上榜':'已保留最高分'):'上榜';
-        hint.textContent=rename?'改名会更新全球榜署名，保留 '+mine.score+' 分和原作品。':canAdd?'已追平纪录，点「补交作品」公开这局的作品图。':done?'全球第 '+mine.rank+' 名'+(mine.score===game.score?' · 已写入作品集':' · 按最高分 '+mine.score+' 分排名'):prompt;
+        renameOnly=Boolean(eligible&&!pendingReward()&&name&&mine&&!belongs&&mine.score>=game.score&&
+          (mine.work||mine.score>game.score));
+        const tied=done&&mine.score===game.score&&!exact;
+        button.textContent=renameOnly?'改名':canAdd?'补交作品':tied?'追平纪录':done?(exact?'已上榜':'已保留最高分'):'上榜';
+        hint.textContent=renameOnly?'改名会更新全球榜署名，保留 '+mine.score+' 分和原作品。':
+          canAdd?'已追平纪录，点「补交作品」公开这局的作品图。':
+          tied?'追平纪录，榜上仍是上次作品。':
+          done?'全球第 '+mine.rank+' 名'+(exact?' · 已写入作品集':' · 按最高分 '+mine.score+' 分排名'):prompt;
+        if(tied){
+          const view=create('button','plain','查看榜上作品');
+          view.type='button';view.id='viewBest';view.onclick=()=>viewPortfolio(mine,url);hint.append(view);
+        }
       }
       handle.oninput=()=>{
+        edited=true;
         drafts.set(game,handle.value);
         refresh();
       };
@@ -219,9 +250,11 @@
       const restoring=game.reopened&&pendingReward()?confirmRoom(game).then(roomKey=>{
         refresh();return roomKey;
       }).catch(()=>null):null;
-      if(online && key)request('me').then(data=>{
+      if(online && key)Promise.all([request('me'),identity]).then(([data,id])=>{
         if(!form.isConnected || submitted)return;
+        signature=id;
         mine=data.mine;
+        if(mine&&!edited&&!drafts.has(game)&&pending?.id!==draftKey)handle.value=mine.name;
         refresh();
       }).catch(()=>{if(form.isConnected&&!submitted)hint.textContent='全球榜暂时连不上，仍可分享本局作品。';});
       form.onsubmit=async e=>{
@@ -231,7 +264,7 @@
         if (!matches(name)) {
           hint.textContent=errors.name;handle.focus();return;
         }
-        const renameOnly=button.textContent==='改名',previous=mine?.name;
+        const previous=mine?.name,changingName=renameOnly,epoch=withdrawn;
         submitted=busy=true;
         handle.disabled=button.disabled=true;
         button.textContent='提交中…';
@@ -239,11 +272,11 @@
         const player=playerKey();
         try {
           const roomKey=game.race&&!renameOnly?(await restoring||await confirmRoom(game)):undefined;
-          if(!form.isConnected||key!==player)return;
+          if(key!==player||epoch!==withdrawn)return;
           if(!game.score){busy=false;refresh();return;}
           if(live)refresh();
           const {cols,rows,seed,moves,score,rules,bonusCount,race}=game;
-          const payload={name,rename:true,publishDrawing:true,utcOffset:new Date().getTimezoneOffset(),roomKey,
+          const payload={name,rename:edited,publishDrawing:true,utcOffset:new Date().getTimezoneOffset(),roomKey,
             game:{cols,rows,seed,moves,score,rules,bonusCount,race}};
           let data;
           try{
@@ -253,10 +286,10 @@
             if(renameOnly||!e.transient||navigator.onLine===false)throw e;
             hint.textContent='网络波动，正在重试一次…';
             await new Promise(resolve=>setTimeout(resolve,450));
-            if(!form.isConnected||key!==player)return;
+            if(key!==player||epoch!==withdrawn)return;
             data=await request('submit',payload);
           }
-          mine=data.mine;
+          mine=data.mine;signature=await identity;
           if(!mine)throw new Error(errors.unavailable);
           if(key!==player)throw new Error('浏览器身份发生变化，请刷新后重试。');
           remember(mine.name,previous);
@@ -266,7 +299,7 @@
           handle.value=mine.name;
           if(data.saved&&mine.score===game.score)offerGhost?.(game,form);
           busy=false;refresh();
-          if(renameOnly)hint.textContent='已改名 · 全球第 '+mine.rank+' 名 · 保留原纪录和作品';
+          if(changingName)hint.prepend('已改名 · ');
           else if(name!==mine.name)hint.textContent='未改名，请到全球榜点「改名」。';
         } catch(e) {
           save('failedEntry',{id:draftKey,name});

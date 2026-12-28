@@ -42,7 +42,7 @@ async function verifiedRace(db,Game,game,key) {
   }
   const [result] = await db.batch([db.prepare(
     "SELECT claims FROM rooms WHERE code IN (?,?) AND round=? AND mode='live' AND start<=? AND expires>? "+
-    "AND bkey IS NOT NULL AND seed=? AND "+side+"key=? AND "+side+"done=1 "+
+    "AND bkey IS NOT NULL AND seed=? AND "+side+"key=? AND "+side+"done IN (1,4) "+
     "AND "+side+"moves=? AND "+side+"score=?"
   ).bind(code,code+':'+round,round,now,now,seed,owner,moves,score)]);
   if (!result.results.length) return null;
@@ -146,7 +146,8 @@ export async function scores(request, db, Game) {
   statements.push(
     db.prepare('SELECT COUNT(*) AS n FROM scores'),
     db.prepare('SELECT name,score,badge,work_id AS work,player=? AS me FROM scores ORDER BY score DESC,achieved,player LIMIT 50').bind(player),
-    db.prepare('SELECT name,score,badge,work_id AS work,1+(SELECT COUNT(*) FROM scores WHERE score>s.score) AS rank FROM scores s WHERE player=?').bind(player)
+    // Only the owner receives the replay identifier, never the public list.
+    db.prepare('SELECT name,score,badge,work_id AS work,run AS runId,1+(SELECT COUNT(*) FROM scores WHERE score>s.score) AS rank FROM scores s WHERE player=?').bind(player)
   );
   try {
     const results = await db.batch(statements);

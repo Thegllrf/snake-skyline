@@ -1,0 +1,36 @@
+/* The selector lives inside the home layer and disappears with it on start. */
+#switchPlayer{position:absolute;right:clamp(4px,1.5cqw,12px);top:clamp(4px,1.5cqw,12px);pointer-events:auto;max-width:80%;height:34px;padding:0;gap:0;overflow:hidden;border:2px solid #b8bfff;border-radius:7px;box-shadow:0 3px #09092b;background:#282961;color:#fff;font-size:14px;line-height:1.2;white-space:nowrap}
+#switchPlayer bdi{min-width:0;overflow:hidden;text-overflow:ellipsis;padding:0 9px}
+#switchPlayer span{display:flex;align-items:center;align-self:stretch;flex:none;padding:0 9px;color:var(--ink);background:var(--yellow);box-shadow:inset 0 -3px #f2a520;font-weight:900}
+#switchPlayer:active span{background:#fff49e}
+@container(max-width:315px){
+  #switchPlayer{height:28px;font-size:13px}
+  #switchPlayer bdi,#switchPlayer span{padding:0 6px}
+  #home #logo{top:max(17%,37px)}
+}
+@media(orientation:landscape),(min-width:651px) and (pointer:fine){
+  @container(max-width:590px){
+    #switchPlayer{top:4px;height:28px;font-size:13px}
+    #home #logo{top:max(13%,38px)}
+  }
+}
+@media(orientation:landscape) and (max-height:620px){
+  #switchPlayer{top:4px;height:26px;font-size:13px}
+  #home #logo{top:max(10%,36px);width:62%}
+}
+#panel[data-view=profiles]{width:min(425px,100%)}
+#panel[data-view=profiles] .panelBar{position:sticky;top:0;z-index:1}
+.profileNote{color:#524b70;font:600 14px/1.5 system-ui,sans-serif}
+#profileList{display:grid;gap:8px;margin-bottom:16px}
+#profileList button{display:grid;grid-template-columns:minmax(0,1fr) auto;text-align:left;gap:2px 8px;width:100%;height:auto;padding:7px 11px 9px;background:#fffdf4;box-shadow:0 3px var(--ink),inset 0 -3px #dbcdb4}
+#profileList button[aria-current]{color:#1c3343;opacity:1;cursor:default;background:#aff3d1;box-shadow:0 3px var(--ink),inset 0 -3px #64c697}
+#profileList bdi{overflow-wrap:anywhere;font-size:16px;font-weight:900}
+#profileList small{grid-column:1;color:#514860;font-size:13px}
+#profileList strong{grid-area:1/2/3/3;color:#3b38b1;font:900 14px/1.25 system-ui,sans-serif}
+#profileList [aria-current] strong{color:#175143}
+#newProfile{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 7px;border-top:2px dashed #bcb08e;padding:10px 0 14px}
+#newProfile label{grid-column:1/-1}
+#profileName{width:100%;min-width:0;font:700 16px/1.25 system-ui,sans-serif;height:41px;border-radius:7px;border:2px solid var(--ink);color:var(--ink);padding:6px 8px;user-select:text;-webkit-user-select:text}
+#newProfile button{height:39px;background:var(--yellow);box-shadow:0 3px var(--ink),inset 0 -3px #edaa25;font-size:14px;padding-inline:9px}
+#profileMessage:not(:empty){margin:0 0 9px;font-size:14px;color:#a01d46}
+@media(max-width:365px){#newProfile button{font-size:13px;padding-inline:6px}}

@@ -6,7 +6,7 @@ const site='https://thegllrf.github.io';
 const kinds=['go','wow','turn','grad','flower','hat','tower'];
 const visible="watchable=1 AND listed=1 AND lobby=1 AND pass='' AND mode='live' "+
   'AND length(code)=8 AND bkey IS NOT NULL AND start IS NOT NULL AND expires>?';
-const active=' NOT (adone=1 AND bdone=1) AND max(start,atime,btime)>?';
+const active=' NOT (adone>0 AND bdone>0) AND max(start,atime,btime)>?';
 const ttl=25000;
 
 export async function spectate(request,db,Game) {
@@ -51,7 +51,7 @@ export async function spectate(request,db,Game) {
     // Use a short post-game grace period for spectators already in the room.
     const row=await db.prepare('SELECT code,title,round,start,seed,claims,cheers,aname,bname,'+
       'adone,bdone,ascore,bscore,aview,bview FROM rooms WHERE code=? AND '+visible+
-      ' AND max(start,atime,btime)>CASE WHEN adone=1 AND bdone=1 THEN ? ELSE ? END')
+      ' AND max(start,atime,btime)>CASE WHEN adone>0 AND bdone>0 THEN ? ELSE ? END')
       .bind(code,now,now-90000,now-ttl).first();
     if(!row)return fail('missing',404);
     const board=side=>{

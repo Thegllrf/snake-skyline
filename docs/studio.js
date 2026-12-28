@@ -37,7 +37,8 @@
       }catch(e){throw new Error(e instanceof TypeError||e.name==='AbortError'?'连接不稳，请重试。':e.message);}
       finally{clearTimeout(timer);}
     }
-    const themes=Array.from({length:7},(_,i)=>SnakeGame.brief('2024-01-0'+(i+1)));
+    const themes=Array.from({length:7},(_,i)=>SnakeGame.brief('2024-01-0'+(i+1),true));
+    const practiceKey=(metric,segmented)=>'practice.'+(segmented?'segmented.':'')+metric;
     function practice(metric,opener){
       panel('practice','自由选题','返回每日赛',`
         <p class="dayNote">七题随时开练，成绩只记在这台设备。正式排名和每日称号请参加当天竞赛。</p>
@@ -46,10 +47,12 @@
       const selected=themes.find(t=>t.metric===metric);
       for(const t of selected?[selected,...themes.filter(v=>v!==selected)]:themes){
         const b=el('button','');b.dataset.metric=t.metric;
-        const best=read('practice.'+t.metric,null);
+        const best=read(practiceKey(t.metric,t.segmented),null);
         b.style.setProperty('--topic',t.color);
         const line=el('div','');
         line.append(el('b',t.title),el('small',t.rule));
+        const legacy=t.segmented?read(practiceKey(t.metric,false),null):null;
+        if(legacy!==null)line.append(el('small','旧制最佳 '+legacy+' 分'));
         b.append(line,el('span',best===null?'挑战 →':'最佳 '+best+' 分'));
         b.onclick=e=>{
           // Ignore a second tap where the button that opened this list just was.
@@ -64,7 +67,7 @@
       duel.clear();
       // Follow the server's advertised rules across a rolling update. Local topics
       // always have the chase, while the rotating board keeps its regular rules.
-      const g=new SnakeGame(15,17,brief?.seed,(training||brief?.rules===3)?3:2);
+      const g=new SnakeGame(15,17,brief?.seed,(training||brief?.rules===3)?3:2,brief?.segmented);
       if(training)g.practice=brief;
       else if(brief)g.daily=brief;
       else g.revision=0;
@@ -150,41 +153,68 @@
     }
     function practiceResult(g,preview){
       const title=g.practice.title,metric=g.practice.metric,bonus=g.designBonus(metric),points=g.score+bonus;
-      const record=Math.max(read('practice.'+metric,0),points);
-      save('practice.'+metric,record);
+      const key=practiceKey(metric,g.segmented);
+      const record=Math.max(read(key,0),points);
+      save(key,record);
       $('matchResult').textContent=title+' · 加分 +'+bonus+' · 练习 '+points+' 分';
       showHits(g);
       $('publish').hidden=true;
-      $('entryHint').textContent='本题最佳 '+record+' 分 · 自由练习不计入每日榜';
+      $('entryHint').textContent=(g.practice.segmented&&!g.segmented?'旧制最佳 ':'本题最佳 ')+record+' 分 · 自由练习不计入每日榜';
       const input=$('handle');input.value=read('nickname','');
       $('entry').onsubmit=e=>e.preventDefault();
       input.oninput=()=>preview(input.value.trim(),null);input.oninput();
     }
-    function dailyResult(g,preview){
+    function dailyResult(g,preview,remember){
       const form=$('entry'),handle=$('handle'),button=$('publish'),hint=$('entryHint');
       const extra=g.designBonus(g.daily.metric),points=g.score+extra;
       const detail=$('matchResult');
       detail.textContent=g.daily.title+' · 设计加分 +'+extra+' · 竞赛分 '+points;
       showHits(g);
-      button.textContent='交图';handle.value=read('nickname','');
-      hint.textContent='交图公开昵称、竞赛分和路线图。仅参加每日赛。';
-      let mine;
-      function update(){preview(handle.value.trim(),mine);}
-      handle.oninput=update;update();
+      const receipt=g.historyReplay?.receipt;
+      handle.value=receipt?.name||read('dailyName',read('nickname',''));
+      let mine=receipt,checking=!!g.reopened,closed=false,dirty=false,sending=false;
+      function update(){
+        const name=handle.value.normalize('NFKC').trim();
+        const signed=mine&&name===mine.name;
+        const best=mine&&mine.points>=points;
+        button.disabled=sending||closed||Boolean(signed&&best);
+        button.textContent=sending?'交图中…':closed?'已截止':signed&&best?(receipt||g.submitted?'已交图':'已留最佳'):
+          best&&name?'改名':'交图';
+        hint.textContent=closed?(receipt?'交图时第 '+receipt.rank+' 名 · 本题已截止':'本题已截止，仍可保存作品。'):
+          mine&&best&&!signed?'改名会更新今日榜署名，保留最高分和原图。':
+          mine?(checking?'交图时':'今日')+'第 '+mine.rank+' 名 · 最高 '+mine.points+' 分'+
+            (mine.points>points?' · 保留最高分作品':'')+(checking?' · 核对中…':''):
+          checking?'正在核对每日榜…':'交图公开昵称、竞赛分和路线图。仅参加每日赛。';
+        preview(name,mine?{...mine,score:mine.points,historical:checking||closed}:null);
+      }
+      handle.oninput=()=>{dirty=true;update();};update();
+      if(checking)post('today').then(response=>{
+        if(!form.isConnected||sending||!checking)return;
+        checking=false;
+        closed=response.brief.day!==g.daily.day;
+        mine=closed?receipt:response.mine;
+        if(!closed&&!mine&&receipt)remember(null);
+        if(!dirty&&mine)handle.value=mine.name;
+        update();
+      }).catch(()=>{
+        if(form.isConnected&&checking&&!sending)hint.textContent=receipt?
+          '交图时第 '+receipt.rank+' 名 · 暂时无法刷新排名':'每日榜暂时连不上，可联网后重试。';
+      });
       form.onsubmit=async e=>{
         e.preventDefault();if(button.disabled)return;
         const name=handle.value.trim().normalize('NFKC');
         if(!name){hint.textContent='先给作品签个名。';handle.focus();return;}
         const {cols,rows,rules,seed,moves,score,bonusCount}=g;
+        checking=false;sending=true;
         button.disabled=handle.disabled=true;hint.textContent='正在核对走法…';
         try{
           const result=await post('enter',{day:g.daily.day,name,game:{cols,rows,rules,seed,moves,score,bonusCount}});
+          mine=result.mine;g.submitted=true;
+          remember({name:mine.name,rank:mine.rank,points:mine.points});
+          save('dailyName',mine.name);
           if(!form.isConnected)return;
-          mine={...result.mine,score:result.mine.points};
-          save('nickname',mine.name);handle.value=mine.name;update();
-          button.textContent='已交图';
-          hint.textContent='今日第 '+mine.rank+' 名 · 最高 '+mine.points+' 分';
-        }catch(e){button.disabled=handle.disabled=false;hint.textContent=e.message;}
+          sending=handle.disabled=false;handle.value=mine.name;update();
+        }catch(e){sending=button.disabled=handle.disabled=false;hint.textContent=e.message;}
       };
     }
     function client(){

@@ -11,13 +11,15 @@
   const face = new Image();
   face.src = 'head.jpg';
   const portrait = matchMedia('(max-width:650px) and (orientation:portrait), (pointer:coarse) and (orientation:portrait)');
+  const shortPortrait = matchMedia('(orientation:portrait) and (max-height:560px)');
   const reduced = matchMedia('(prefers-reduced-motion:reduce)');
+  const storageKey = name=>window.SkylineProfiles?.key(name)??'skyline.'+name;
   const read = (key, fallback) => {
-    try {return JSON.parse(localStorage.getItem('skyline.' + key)) ?? fallback;}
+    try {return JSON.parse(localStorage.getItem(storageKey(key))) ?? fallback;}
     catch {return fallback;}
   };
   function save(key, value) {
-    try { localStorage.setItem('skyline.' + key, JSON.stringify(value)); }
+    try { localStorage.setItem(storageKey(key), JSON.stringify(value)); }
     catch { /* Keep scores in memory if this browser blocks persistent storage. */ }
   }
   let best = Number(read('best', 0)) || 0, history = read('history', []);
@@ -71,6 +73,7 @@
     message(won?'刷到医药费啦！ +5':'医药费被刷完了！',1550);
   }});
   Academy.init({panel,read,save,home});
+  window.SkylineProfiles?.init({panel});
   window.addEventListener('academytitle',()=>window.onacademytitlechange?.());
   const studio=makeStudio({panel,read,save,playerKey:ranks.playerKey,begin:beginDuel,duel});
   const chase=window.makeBccChase?.(beep,studio.bccLine);
@@ -87,7 +90,7 @@
   $('expoBtn').onclick=()=>expo.open();
   $('clientBtn').onclick=studio.client;
   $('academyBtn').onclick=()=>Academy.open();
-  let rotationUntil=0, pauseTapAfter=0;
+  let rotationUntil=0, carriedTurn=false, pauseTapAfter=0;
   const music=new Audio();
   music.preload='none';
   music.loop=true;
@@ -135,9 +138,9 @@
   }
   function fitBoard() {
     const style = document.documentElement.style;
-    rotationUntil=0;
+    rotationUntil=0;carriedTurn=false;
     $('board').classList.toggle('drafting',game.revision!=null);
-    $('draftStage').style.setProperty('--spin','0deg');
+    $('draftStage').style.setProperty('--spin',90*(game.revision||0)+'deg');
     style.setProperty('--ratio', game.cols + '/' + game.rows);
     style.setProperty('--scale', game.cols / game.rows);
     if(game.revision!=null){style.setProperty('--ratio','1');style.setProperty('--scale','1');}
@@ -200,8 +203,11 @@
   function updateClock(){
     chase?.sync(game,before);
     const topic=game.daily||game.practice,now=$('themeNow');
-    now.hidden=!topic||game.state!=='playing';
-    if(!now.hidden){
+    now.hidden=(!topic&&game.revision==null)||game.state!=='playing';
+    if(!now.hidden&&game.revision!=null){
+      const hint='下一步 '+SnakeControls.preview(game);
+      if(now.textContent!==hint)now.textContent=hint;
+    }else if(!now.hidden){
       const points=' +'+game.designBonus(topic.metric);
       if(now.textContent!==topic.title+points){
         const title=document.createElement('span');
@@ -213,7 +219,7 @@
     clock.hidden=!bonus||game.state!=='playing';
     if(!clock.hidden){
       const seconds=Math.ceil(bonus.remaining/1000);
-      const label='老奶奶 +5 · '+seconds+'秒';
+      const label=(game.revision!=null&&shortPortrait.matches?'+5 ':'老奶奶 +5 · ')+seconds+'秒';
       if(clock.textContent!==label)clock.textContent=label;
       clock.classList.toggle('urgent',seconds<=3);
     }
@@ -238,6 +244,7 @@
     $('curtain').hidden = false;
     $('panel').scrollTop = 0;
     $('action').focus({preventScroll:true});
+    if(type==='pause')duel.pauseOptions?.();
   }
   function hide() {
     activePanel = '';
@@ -250,6 +257,7 @@
   function home() {
     duel.clear();hide(); message('',0); particles = [];
     nextTick=Infinity; newBoard(); hud();
+    window.SkylineProfiles?.refresh();
   }
   function pause() {
     if (game.state !== 'playing') return;
@@ -295,6 +303,9 @@
           const finished=duel.restore(entry.replay);
           if(!finished){button.textContent='无法恢复';button.disabled=true;return;}
           finished.reopened=true;
+          finished.historyReplay=entry.replay;
+          if(Number.isInteger(entry.replay.revision))finished.revision=entry.replay.revision;
+          if(Number.isInteger(entry.replay.aiScore))finished.aiScore=entry.replay.aiScore;
           if(entry.replay.daily)finished.daily=SnakeGame.brief(entry.replay.daily);
           if(entry.replay.practice)finished.practice=studio.themes.find(t=>t.metric===entry.replay.practice);
           if(entry.replay.bounty)finished.bounty=entry.replay.bounty;
@@ -339,8 +350,8 @@
          <div id="shareInfo" role="status"></div>
        </section>`,'全球榜');
     duel.summary();
-    if(game.bounty&&!duel.active){
-      const {score,name}=game.bounty;
+    if((game.bounty||game.aiScore!=null)&&!duel.active){
+      const {score,name}=game.bounty||{score:game.aiScore,name:'AI 建筑师'};
       const verdict=game.score>score?'你赢了！':game.score===score?'平局':'惜败！';
       $('matchResult').textContent=verdict+'　你 '+game.score+' ∶ '+score+' '+name;
     }
@@ -366,7 +377,12 @@
     current.seal=read('laureate',false);
     current.credit=Academy.title()||window.Trinkets?.secret()?.[0]||'';
     if(current.practice)studio.practiceResult(current,preview);
-    else if(current.daily)studio.dailyResult(current,preview);
+    else if(current.daily)studio.dailyResult(current,preview,receipt=>{
+      if(current.historyReplay&&history.some(entry=>entry.replay===current.historyReplay)){
+        current.historyReplay.receipt=receipt;
+        save('history',history);
+      }
+    });
     else refreshEntry=ranks.offer(current,preview,studio.offerGhost);
     Academy.result(current,$('resultTools'));
     if(game.newBags){
@@ -392,6 +408,7 @@
     if(game.practice){const topic=game.practice;home();studio.practice(topic.metric);return;}
     if(game.daily){home();studio.daily();return;}
     if(game.revision!=null){home();studio.play();return;}
+    if(game.aiScore!=null){home();duel.ai();return;}
     if(game.bounty){home();studio.ghosts();return;}
     if(duel.online){home();duel.open();return;}
     if(duel.active)return duel.ai();
@@ -458,13 +475,11 @@
   function steer(dir) {
     if(activePanel||ending) return;
     if(game.state==='ready') start();
-    if(game.revision!=null){
-      // Queue turns against the destination orientation throughout the spin.
-      const order=['up','right','down','left'];
-      dir=order[(order.indexOf(dir)-game.revision%4+4)%4];
-    }
-    const accepted=game.turn(dir);
-    if(!accepted||game.queue.length!==1)return;
+    dir=SnakeControls.turn(game,dir,carriedTurn);
+    if(!dir)return;
+    carriedTurn=false;
+    if(game.revision!=null)updateClock();
+    if(rotationUntil||game.queue.length!==1)return;
     const now=performance.now();
     lean={dir,at:now,move:game.moves.length+1};
     // Finish the current segment promptly without jumping over the corner.
@@ -536,10 +551,8 @@
   };
   canvas.onpointermove=e=>{
     if(!finger||!e.isPrimary) return;
-    const dx=e.clientX-finger.x, dy=e.clientY-finger.y;
-    if(Math.max(Math.abs(dx),Math.abs(dy))<9)return;
-    steer(Math.abs(dx)>Math.abs(dy)?(dx<0?'left':'right'):(dy<0?'up':'down'));
-    finger={x:e.clientX,y:e.clientY,canPause:false};
+    const dir=SnakeControls.swipe(finger,e.clientX,e.clientY,game,carriedTurn);
+    if(dir)steer(dir);
   };
   canvas.onpointerup=e=>{
     if(!e.isPrimary)return;
@@ -559,6 +572,7 @@
   }
   function tick() {
     if(game.state!=='playing')return;
+    rotationUntil=0;carriedTurn=false;
     before=game.snake.slice();
     const pickup=game.food, target=duel.bonus(game),oldBonus=target&&{...target};
     const previousScore=game.score;
@@ -583,7 +597,10 @@
       finishRound(event);return;
     }
     if(game.revision!=null&&game.moves.length%28===12){
-      game.revision++;game.queue.length=0;
+      // Preserve the next turn in board space. While the paper turns, the
+      // first new input can replace it without shortening the pause.
+      game.revision++;carriedTurn=game.queue.length>0;
+      updateClock();
       $('draftStage').style.setProperty('--spin',(90*game.revision)+'deg');
       message(['甲方说，这版再转 90°','国际化的方向找到了','还是第一版好'][game.revision%3],1350);
       before=null;schedule(1100);rotationUntil=nextTick;
@@ -612,6 +629,10 @@
     totals.points+=score;totals.bonuses+=bonusCount;totals.rounds++;
     save('totals',totals);
     const replay={cols,rows,seed,moves,score,rules,bonusCount,race,daily:game.daily?.day,practice:game.practice?.metric,bounty:game.bounty};
+    if(game.segmented)replay.segmented=true;
+    if(game.revision!=null)replay.revision=game.revision;
+    if(duel.aiScore!=null)replay.aiScore=duel.aiScore;
+    game.historyReplay=replay;
     game.emperor=emperorEquipped();
     if(game.emperor)replay.emperor=true;
     history=[{score,time:finishedAt,replay},...history].slice(0,5);
@@ -786,5 +807,5 @@
   window.addEventListener('hashchange',invitation);
   invitation();
   if(localStorageSafe())expo.status();
-  function localStorageSafe(){try{return !!localStorage.getItem('skyline.player');}catch{return false;}}
+  function localStorageSafe(){try{return !!localStorage.getItem(storageKey('player'));}catch{return false;}}
 })();

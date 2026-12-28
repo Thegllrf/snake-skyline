@@ -9,6 +9,14 @@
     (rules === 3 && cols === 15 && rows === 17);
   const spawn = (cols, rows) => ({x: Math.floor((cols - 1) / 2), y: Math.floor(rows / 2)});
   const bonusLifetime = 10000, walkInterval = 900, respawnInterval = 17000;
+  // Cut over at a Beijing day boundary. Keep old local drawings on their original scale.
+  const segmentStart = '2026-12-29';
+  function firstCredit(set, key) {
+    if (!set) return true;
+    if (set.has(key)) return false;
+    set.add(key);
+    return true;
+  }
 
   // Food, bonuses and BCC use separate Mulberry32 streams.
   function randomStream(seed) {
@@ -31,7 +39,7 @@
     #walkTime;
     #brandIndex;
 
-    constructor(cols, rows, seed = Math.floor(Math.random() * 0x100000000), rules = 2) {
+    constructor(cols, rows, seed = Math.floor(Math.random() * 0x100000000), rules = 2, segmented = false) {
       if (!Number.isInteger(cols) || !Number.isInteger(rows) || cols < 9 || rows < 1) {
         throw new RangeError('The starting snake and first pickup need at least 9 columns and 1 row.');
       }
@@ -41,6 +49,7 @@
       this.cols = cols;
       this.rows = rows;
       this.rules = rules;
+      this.segmented = rules === 3 && segmented === true;
       this.reset();
     }
 
@@ -62,7 +71,7 @@
     }
 
     // The server selects a Beijing calendar date. Every screen gets a 15×17 board.
-    static brief(day) {
+    static brief(day, practice = false) {
       const index=Math.floor(Date.parse(day+'T00:00Z')/86400000);
       const [title,rule,metric,story,color]=[
         ['康奈尔跟踪学妹','每重访 4 格 +1 分','reuse','学妹走的是环线。第三圈，保安认出了你。','#982e46'],
@@ -73,33 +82,43 @@
         ['ICU偷医药费','每刷到 1 次医药费，额外 +3 分','bonus','轻点走。结算窗口还没下班。','#116381'],
         ['创业经费刷给女主播','每吃 2 件普通道具 +1 分','gifts','投资人问火箭在哪。你打开了直播间。','#984075']
       ][(index+3)%7];
-      return {day,title,rule,metric,story,color,seed:Math.imul(index+1,2654435761)>>>0};
+      const segmented=(practice||day>=segmentStart)&&['reuse','edge','turns'].includes(metric);
+      const detail=metric==='turns'?'同格同向的弯':'同一格';
+      return {day,title,rule:segmented?rule+'。'+detail+'只算一次，吃普通道具后可再算。':rule,
+        metric,story,color,segmented,seed:Math.imul(index+1,2654435761)>>>0};
     }
 
     designBonus(metric) {
       if(metric==='gifts')return Math.floor((this.score-5*this.bonusCount)/2);
       if(metric==='bonus')return 3*this.bonusCount;
+      const s=this.#advanceDesign();
+      return Math.floor(s[metric]/{turns:3,height:3,reuse:4,line:2,edge:3}[metric]);
+    }
+
+    #advanceDesign() {
       // Cache visited cells as the HUD advances. A server replay may ask once
       // at the end instead. Failed steps are never part of the design.
       if(!this.design){
         const {x,y}=spawn(this.cols,this.rows);
         this.design={x,y,n:0,low:y,high:y,last:'',streak:0,seen:new Set([y*this.cols+x]),turns:0,line:0,reuse:0,edge:0};
+        if(this.segmented)this.design.segment={revisits:new Set(),walls:new Set(),bends:new Set()};
       }
       const s=this.design;
       const count=this.moves.length-Number(this.state==='over');
       while(s.n<count){
         const dir=this.moves[s.n++],[dx,dy]=directions[moveNames[dir]];
+        // A bend belongs to the square we turn ON, before stepping into the next one.
+        if(s.last&&s.last!==dir&&firstCredit(s.segment?.bends,(s.y*this.cols+s.x)+s.last+dir))s.turns++;
         s.x+=dx; s.y+=dy;
         const id=s.y*this.cols+s.x;
-        if(s.seen.has(id))s.reuse++;
+        if(s.seen.has(id)&&firstCredit(s.segment?.revisits,id))s.reuse++;
         s.seen.add(id);
         s.low=Math.min(s.low,s.y); s.high=Math.max(s.high,s.y);
-        if(s.last&&s.last!==dir)s.turns++;
         s.streak=dir===s.last?s.streak+1:1;s.last=dir;s.line=Math.max(s.line,s.streak);
-        if(!s.y||!s.x||s.y===this.rows-1||s.x===this.cols-1)s.edge++;
+        if((!s.y||!s.x||s.y===this.rows-1||s.x===this.cols-1)&&firstCredit(s.segment?.walls,id))s.edge++;
       }
       s.height=s.high-s.low;
-      return Math.floor(s[metric]/{turns:3,height:3,reuse:4,line:2,edge:3}[metric]);
+      return s;
     }
 
     static verify(replay) {
@@ -117,7 +136,7 @@
       const maxPickups = rules === 3 ? moves.length : cols * rows - 5;
       if (score < 0 || score > maxPickups * (rules === 1 ? 1 : 5)) return null;
 
-      const game = new SnakeGame(cols, rows, seed, rules);
+      const game = new SnakeGame(cols, rows, seed, rules, replay.segmented);
       game.start();
       for (const ch of moves) {
         const dir = moveNames[ch];
@@ -239,6 +258,14 @@
       } else if (eating) {
         if (this.food.kind !== 'diploma') {this.brands.add(this.food.kind);this.#brandIndex++;}
         this.score++;
+        if (this.segmented) {
+          // Flush through the pickup itself even when replaying without a HUD.
+          // Totals, partial points and visited squares survive the reset.
+          const segment = this.#advanceDesign().segment;
+          segment.revisits.clear();
+          segment.walls.clear();
+          segment.bends.clear();
+        }
       } else {
         this.snake.pop();
       }

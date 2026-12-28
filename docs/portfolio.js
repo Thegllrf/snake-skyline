@@ -210,8 +210,9 @@
       label('被 BCC 抓到 '+game.bccHits+' 次 · 断尾 '+game.bccLost+' 节',54,1322,30,red,735);
     }else label(caption,54,1301,39,ink,735);
     rect(815,1041,222,222,'#fff');
+    const unit=Math.floor(222/(qr.length+8)),offset=Math.floor(qr.length*unit/2);
     qr.forEach((row,y)=>[...row].forEach((bit,x)=>{
-      if(bit==='1')rect(839+x*6,1065+y*6,6,6,ink);
+      if(bit==='1')rect(926-offset+x*unit,1152-offset+y*unit,unit,unit,ink);
     }));
     label('蛇蛇建筑学院',926,1300,30,blue,230,sans,900,'center');
 
@@ -221,7 +222,7 @@
     return (name,mine)=>{
       paint.drawImage(base,0,0);
       const ranked=mine && mine.name===name;
-      const board=game.practice?'设计加分':game.daily?'每日赛排名':'全球排名';
+      const board=game.practice?'设计加分':game.daily?(mine?.historical?'交图时排名':'每日赛排名'):mine?.personal?'个人最高排名':'全球排名';
       const note=ranked && mine.score!==score?board+' · 最高 '+mine.score+' 分':board;
       paint.fillStyle=ink;paint.font='800 45px '+sans;
       const credit=game.credit;
@@ -313,7 +314,8 @@
       const {author,owner}=pending;
       pending=null;
       if(printedScore!==game.score){printedScore=game.score;render=cover=url=null;}
-      if(!force && name===author && rank===owner?.rank && score===owner?.score && url)return;
+      if(!force && name===author && rank===owner?.rank && score===owner?.score && owner?.personal===lastOwner?.personal &&
+        owner?.historical===lastOwner?.historical && url)return;
       lastOwner=owner;name=author;rank=owner?.rank;score=owner?.score;
       if(!force&&blank&&url)return;
       if(blank)url=cover??=makeEmperorPrint(degree());
