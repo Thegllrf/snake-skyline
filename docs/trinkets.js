@@ -17,43 +17,67 @@
     ['crown','学分皇冠','head'],
     ['bow','答辩领结','neck'],
     ['halo','免改光环','head'],
-    ['pencil','通宵铅笔','head']
-  ].map(([id,name,slot,metric])=>({id,name,slot,metric}));
+    ['pencil','通宵铅笔','head'],
+    ['veil','第一学历遮羞布','head',null,'SSR'],
+    ['blackcard','创始人黑卡','neck',null,'SSR'],
+    ['license','薛定谔的结婚证','tail',null,'UR'],
+    ['fund','人力资本投资组合','back',null,'UR'],
+    ['emperor','皇帝的作品集','back']
+  ].map(([id,name,slot,metric,rarity])=>({id,name,slot,metric,rarity}));
+  const catalog=new Map(items.map(item=>[item.id,item]));
   const extras=['ruler','ring','mute','lock'];
   const lines={
-    ruler:'双标游标卡尺。量别人用毫米，量自己用公里。',
-    mute:'发言前自动转为草稿。群友一致要求终身续费。',
-    ring:'你们的关系已升级为夫妻。仅自己可见。',
-    lock:'亲友可见。表哥说，先把他本人设成不可见。',
-    rocket:'第一轮投资人，家父。第一笔支出，守护。',
+    ruler:'别人靠爹叫啃老，自己靠爹叫天使轮。',
+    mute:'本群第一款安装在声源上的降噪设备。',
+    ring:'婚是一个人结的，份子钱也是他随的。',
+    lock:'自己的第一学历属于个人隐私。',
+    rocket:'公司还没找到付费用户，直播间已经找到了。',
     radar:'搜索半径三公里。搜到了四个保安。',
     pulse:'探视权限不含转播权。家属群已关闭转发。',
     duck:'合租合同签了两个人。物业只登记到一个肺活量。',
-    carton:'入职时说要改变行业。离开时带走了一盆绿萝。',
-    lunch:'今日第三次进清华。门卫已经知道你什么专业了。',
-    caps:'第一学历放最下面。请勿掀开。',
-    shades:'戴上就能看见项目的未来。图纸本身还是看不懂。',
-    bow:'答辩时唯一能说清的结构，是这个结怎么打。',
-    crown:'学位比楼层多。作品比简历薄。',
-    halo:'你说不用再改。导师说不用再来。',
-    pencil:'凌晨四点画了一条线。凌晨五点，撤销。'
+    carton:'公司最满意的一版设计，是删掉他之后的组织架构图。',
+    lunch:'高考志愿没敢填的学校，今天填在了送达地址。',
+    caps:'最高学历逢人就讲，第一学历依法封存。',
+    shades:'防止直视自己的实际水平。',
+    bow:'整场答辩唯一有逻辑的部分是这个结。',
+    crown:'教育投资回报率暂不支持显示负数。',
+    halo:'已超出可修改范围。建议重新招生。',
+    pencil:'建筑学院唯一比他有原创性的东西。',
+    veil:'装备后，简历自动从研究生阶段开始。',
+    blackcard:'持卡人与你不同姓时，请联系父亲。',
+    license:'观察直播间时，婚姻关系发生坍缩。',
+    fund:'本产品不保本，不保收益，不保就业。家长已阅读并同意。',
+    emperor:'仅具备同等学历的人才可以看见里面的内容。'
   };
-  const available=id=>items.some(i=>i.id===id && (i.metric || extras.includes(id) || window.Bags?.has(id)));
   const storage='skyline.trinkets';
-  let selected={};
+  const unlockKey=storage+'.emperor';
+  let selected={},unlocked=false;
   try{
+    unlocked=localStorage.getItem(unlockKey)==='1';
     const saved=JSON.parse(localStorage.getItem(storage));
     for(const {slot,id} of items)if(saved?.[slot]===id)selected[slot]=id;
   }catch{}
+  function available(id){
+    const item=catalog.get(id);
+    if(id==='emperor')return unlocked;
+    return !!(item&&(item.metric||extras.includes(id)||window.Bags?.has(id)));
+  }
+  function checkUnlock(){
+    if(unlocked||selected.neck!=='ring'||selected.tail!=='caps')return;
+    unlocked=true;
+    try{localStorage.setItem(unlockKey,'1');}catch{}
+  }
+  checkUnlock();
+  if(!unlocked&&selected.back==='emperor')delete selected.back;
   function persist(){
     try{localStorage.setItem(storage,JSON.stringify(selected));}catch{}
   }
   function toggle(id){
-    const item=items.find(i=>i.id===id);
+    const item=catalog.get(id);
     if(!item || !available(id))return;
     if(selected[item.slot]===id)delete selected[item.slot];
     else selected[item.slot]=id;
-    persist();
+    checkUnlock();persist();
   }
   function clear(){selected={};persist();}
   function today(now=Date.now()){
@@ -85,7 +109,22 @@
     function star(x,y,col){
       rect(col,x-1,y,3);rect(col,x,y-1,1,3);rect(cream,x,y);
     }
-    if(id==='radar'){
+    if(catalog.get(id)?.rarity){
+      window.Bags?.icon?.(c,id,12,12,22,22);
+    }else if(id==='emperor'){
+      // Blank vellum, gilt rollers and an enamel university crest.
+      box(ink,3,2,17,20,2);rect('#eab067',5,4,14,16);
+      rect('#fff0c4',5,5,13,14);rect('#fffef0',6,6,11,12);
+      for(const y of [1,17]){
+        box(ink,1,y,21,6,2);box(amber,2,y+1,19,4);
+        rect(yellow,4,y+1,14,2);rect(cream,5,y+1,10);
+        rect('#99512d',4,y+2,1,3);rect('#99512d',18,y+2,1,3);
+      }
+      rect(ink,11,12,11,6);rect(ink,12,18,9,2);rect(ink,14,20,5,2);
+      rect('#c52953',12,13,9,4);rect('#ec4260',13,16,7,3);rect('#b42046',15,19,3,2);
+      rect(yellow,13,13,7);rect(cream,14,15,2,3);rect(cream,17,15,2,3);
+      if(phase!==3)star(6+phase*2,10,phase===1?amber:yellow);
+    }else if(id==='radar'){
       box(ink,1,1,22,22,6);box('#199999',3,3,18,18,5);box(mint,3,3,18,16,5);
       box(ink,5,5,14,14,4);box('#134258',6,6,12,12,3);
       rect('#23777e',6,11,12);rect('#23777e',11,6,1,12);
@@ -249,7 +288,7 @@
     ctx.save();
     ctx.imageSmoothingEnabled=false;
     function pin(id,index,size,offset){
-      if(!id)return;
+      if(!id||!available(id))return;
       const i=Math.floor(index),p=points[i],q=points[i+1]||p;
       const x=p.x+(q.x-p.x)*(index-i),y=p.y+(q.y-p.y)*(index-i);
       // Shrink away from the face on a hairpin, including at a newly grown tail.
@@ -261,7 +300,7 @@
     }
     pin(selected.tail,points.length-1,.95,0);
     pin(selected.back,Math.min(2.6,points.length-2),1,1);
-    if(selected.neck!=='bow'||available('bow'))pin(selected.neck,1.19,.74,2);
+    pin(selected.neck,1.19,.74,2);
     ctx.restore();
   }
 
@@ -269,7 +308,7 @@
     const id=selected.head;
     if(!id || !available(id))return;
     const high=graduated || skin==='chick';
-    const [dx,dy,scale]=id==='shades'?[0,.103,.85]:id==='pencil'?[.4,-.204,.61]:
+    const [dx,dy,scale]=id==='veil'?[-.36,high?-.36:-.31,.72]:id==='shades'?[0,.103,.85]:id==='pencil'?[.4,-.204,.61]:
       id==='halo'?[0,high?-.81:-.61,.9]:[0,high?-.67:-.48,high?.48:.68];
     const w=size*scale;
     ctx.save();ctx.imageSmoothingEnabled=false;
@@ -282,11 +321,16 @@
   function secret(){
     const {neck,back,tail,head}=chosen();
     if(back==='mute'&&tail==='lock')return ['小班家教证','今日教案《保护隐私》。系统已拦截附件《小班通讯录》。'];
-    if(neck==='ring'&&tail==='rocket')return ['榜一见习家属','本月已续费守护。关系栏仍显示「观众」。'];
-    if(back==='lunch'&&tail==='caps')return ['名校常驻','四年进校 1,460 次。最好成绩，提前八分钟送达。'];
+    if(neck==='ring'&&tail==='rocket')return ['榜一见习家属','她说老公晚安。他下线以后，她又结了六次婚。'];
+    if(back==='lunch'&&tail==='caps')return ['名校常驻','清华大学唯一对他提出过学术要求的教授，要求不要放香菜。'];
     if(back==='carton'&&tail==='ruler')return ['弹性考勤','别人迟到算旷工，自己离职算远程办公。'];
     if(neck==='pulse'&&tail==='lock')return ['仅限探视','镜头已关闭。今天把手机收好，握一会儿她的手。'];
-    if(head==='shades'&&tail==='caps')return ['学历滤镜','楼没画出来。效果图上先加了三行英文校名。'];
+    if(head==='shades'&&tail==='caps')return ['学历滤镜','请上传代表作品。您已连续三次上传毕业证。'];
+    if(back==='carton'&&tail==='rocket')return ['连续创业者','上一个项目亏损的原因，现已担任本项目 CEO。'];
+    if(neck==='blackcard'&&tail==='lock')return ['家族办公室','一人创业，三代风控。'];
+    if(back==='fund'&&tail==='ruler')return ['建筑学世家','父亲负责出资，儿子负责创造沉没成本。'];
+    if(head==='pencil'&&back==='mute')return ['独立研究员','经同行评议，同行表示不认识他。'];
+    if(head==='veil'&&tail==='caps')return ['国际化人才','简历上每多一个英文地名，面试官就少问一个技术问题。'];
     return null;
   }
   window.Trinkets={items,lines,secret,draw,head,image,today,toggle,clear,chosen,available};

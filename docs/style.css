@@ -310,3 +310,19 @@ footer:has(#bonusClock:not([hidden])) :is(.keys,.finger){display:none}
 @media(max-height:520px) and (orientation:landscape){
   #breakdown{font-size:12px;margin:1px 0;padding:3px}
 }
+
+/* Keep the edition switch out of the exported sheet and its long-press area. */
+.printFrame:has(.printEdition:not([hidden])){align-content:center;gap:12px}
+.printEdition{display:flex;align-items:center;justify-content:space-between;gap:10px;width:min(100%,315px);font-size:15px;text-align:left}
+.printEdition span{display:grid;gap:1px}
+.printEdition small{color:#56506b;font-size:12px}
+#toggleEdition{font-size:14px;min-width:86px;height:39px;background:#ffdb49;box-shadow:0 3px var(--ink),inset 0 -3px #e5a51e;margin-bottom:3px}
+#toggleEdition:active{box-shadow:inset 0 2px #23134733}
+@media(max-width:760px),(max-height:630px){
+ .printFrame:has(.printEdition:not([hidden])){padding:7px 10px;gap:7px}
+ #panel[data-view=end]:has(.acaEntry) .printFrame:has(.printEdition:not([hidden])) #sheet{max-height:clamp(112px,calc(100dvh - 608px),390px)}
+ .printEdition{font-size:14px;width:min(100%,260px)}
+}
+@media(orientation:landscape) and (max-height:520px){
+ #panel[data-view=end]:has(.acaEntry) .printFrame:has(.printEdition:not([hidden])) #sheet{max-height:clamp(100px,calc(100dvh - 170px),290px)}
+}

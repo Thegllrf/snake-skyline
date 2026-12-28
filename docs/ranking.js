@@ -144,7 +144,7 @@
     function offer(game,update,offerGhost) {
       const form=$('entry'),handle=$('handle'),button=$('publish'),hint=$('entryHint');
       const eligible=online && game.score>0;
-      const prompt=!online?'离线版可以署名保存。联网游戏可上榜。':
+      const prompt=game.emperor?(eligible?'上榜公开昵称、最高分和原作。分享时使用当前版本。':'分享当前版本。署名与轨迹只在原作上显示。'):!online?'离线版可以署名保存。联网游戏可上榜。':
         !eligible?'本局照样可以署名，拿到 1 分就能上榜。':
         '点「上榜」公开昵称、最高分和作品图，参与双年展盲审。';
       let mine=null,submitted=false,busy=false;

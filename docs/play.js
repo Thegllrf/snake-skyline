@@ -282,6 +282,7 @@
           if(entry.replay.daily)finished.daily=SnakeGame.brief(entry.replay.daily);
           if(entry.replay.practice)finished.practice=studio.themes.find(t=>t.metric===entry.replay.practice);
           if(entry.replay.bounty)finished.bounty=entry.replay.bounty;
+          finished.emperor=entry.replay.emperor===true;
           duel.clear();game=finished;fitBoard();
           finishedAt=entry.time;
           startBest=best;
@@ -291,9 +292,18 @@
       }
     }
   }
+  function emperorEquipped(){
+    return window.Trinkets?.chosen().back==='emperor';
+  }
   function result() {
+    game.emperor??=emperorEquipped();
     panel('end',game.state==='won'?'完美通关！':game.score>startBest?'刷新最高分！':'本局作品集',duel.online?'大厅':game.daily?'每日赛':game.practice?'自由选题':game.bounty?'悬赏大厅':'再来一局',
-      `<div class="printFrame"><img id="sheet" alt="本局作品集" width="1080" height="1350"></div>
+      `<div class="printFrame"><img id="sheet" alt="本局作品集" width="1080" height="1350">
+         <div class="printEdition" hidden>
+           <span><b id="editionName">皇帝的作品集</b><small id="editionInfo">仅同等学历可见</small></span>
+           <button type="button" id="toggleEdition" aria-controls="sheet">看原作</button>
+         </div>
+       </div>
        <section id="resultTools">
          <div class="summary"><strong>${two(game.score)}</strong> 分 <span>${game.graduated?'拿到 '+Math.floor(game.score/10)+' 份毕业证！':'还差 '+(10-game.score)+' 分毕业'}</span></div>
          <div id="breakdown">道具 ${game.score-5*game.bonusCount} 分 <span>偷刷医药费 ${game.bonusCount} 次 · +${5*game.bonusCount} 分</span></div>
@@ -580,6 +590,8 @@
     totals.points+=score;totals.bonuses+=bonusCount;totals.rounds++;
     save('totals',totals);
     const replay={cols,rows,seed,moves,score,rules,bonusCount,race,daily:game.daily?.day,practice:game.practice?.metric,bounty:game.bounty};
+    game.emperor=emperorEquipped();
+    if(game.emperor)replay.emperor=true;
     history=[{score,time:finishedAt,replay},...history].slice(0,5);
     save('history',history);
     lastFinish=game;
@@ -737,6 +749,10 @@
     if(code||location.hash==='#battle')duel.open(code?.toUpperCase());
     else if(/^#practice(=|$)/.test(location.hash))studio.practice(location.hash.split('=')[1]);
     else if(location.hash==='#daily')studio.daily();
+    else if(location.hash==='#trinkets'){
+      $('wardrobe').onclick();$('trinketsTab').onclick();
+    }
+    else if(location.hash==='#bags')Bags.open();
     else if(location.hash==='#academy')Academy.open();
     else if(location.hash==='#expo')expo.open();
     else if(location.hash==='#blind')expo.open('blind');

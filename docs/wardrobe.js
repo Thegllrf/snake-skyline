@@ -88,33 +88,51 @@
     rack.id='trinketBench';rack.hidden=true;
     rack.innerHTML='<div class="kitPreview"><canvas width="792" height="226" aria-label="试穿预览"></canvas>'+
       '<div class="kitTip"><span id="kitTheme"></span><button id="kitClear">全部摘下</button></div></div>'+
-      '<div class="kitRows"></div><div id="kitNote" role="status"></div>';
+      '<div id="kitNote" role="status"></div>'+
+      '<button id="kitEmperor" data-trinket="emperor"><canvas width="24" height="24"></canvas>'+
+      '<span><b></b><small></small></span><strong></strong></button>'+
+      '<div class="kitRows"></div>';
     list.before(nav);list.after(rack);
     const $=id=>document.getElementById(id),slots={neck:'颈饰',back:'背饰',tail:'尾饰',head:'头饰'};
     const theme=kit.today();
     $('kitTheme').textContent='今日 · '+theme.title;
     const controls=[];
+    const emperor=$('kitEmperor');
+    emperor.querySelector('canvas').getContext('2d').drawImage(kit.image('emperor'),0,0);
+    emperor.onclick=()=>{
+      kit.toggle('emperor');
+      update(kit.chosen().back==='emperor'?kit.lines.emperor:'已摘下皇帝的作品集');
+      refresh(kit.chosen().back==='emperor');
+    };
     function update(note){
       const worn=kit.chosen();
       for(const [button,item] of controls){
         button.setAttribute('aria-pressed',String(worn[item.slot]===item.id));
       }
       $('kitClear').disabled=!Object.keys(worn).length;
-      const combo=kit.secret();
+      const unlocked=kit.available('emperor'),active=worn.back==='emperor';
+      const progress=Number(worn.neck==='ring')+Number(worn.tail==='caps');
+      emperor.disabled=!unlocked;
+      emperor.setAttribute('aria-pressed',String(active));
+      emperor.querySelector('b').textContent=unlocked?'皇帝的作品集':'隐藏背饰 · 不用开袋';
+      emperor.querySelector('small').textContent=unlocked?
+        (active?'作品集特效已开启':'永久解锁 · 背饰'):'同时戴上叠叠学位帽和单向婚戒';
+      emperor.querySelector('strong').textContent=unlocked?(active?'摘下':'装备'):progress+' / 2';
+      const combo=note===kit.lines.emperor?null:kit.secret();
       const tip=$('kitNote');
       tip.classList.toggle('kitSecret',!!combo);
-      tip.textContent=combo?'':note||'四个部位自由混搭，试试把两件相关的小物戴在一起。';
+      tip.textContent=combo?'':note||(active?kit.lines.emperor:'每个部位戴一件，凑对还能解锁隐藏评语。');
       if(combo){
         const label=document.createElement('b');label.textContent='✦ '+combo[0];
         tip.append(label,document.createTextNode(combo[1]));
       }
     }
-    for(const [slot,label] of Object.entries(slots)){
+    for(const [slot,label] of [...Object.entries(slots),['rare','典藏']]){
       const row=document.createElement('div');
-      row.className='kitRow';
+      row.className=slot==='rare'?'kitRow kitRare':'kitRow';
       const title=document.createElement('b');
       title.textContent=label;row.append(title);
-      for(const item of kit.items.filter(i=>i.slot===slot)){
+      for(const item of kit.items.filter(i=>slot==='rare'?i.rarity:!i.rarity&&i.slot===slot&&i.id!=='emperor')){
         const button=document.createElement('button');
         button.dataset.trinket=item.id;
         button.title=kit.lines[item.id];
@@ -123,17 +141,25 @@
         icon.getContext('2d').drawImage(kit.image(item.id),0,0);
         const text=document.createElement('span');
         text.textContent=item.name;
+        if(item.rarity){
+          const rarity=document.createElement('i');
+          rarity.textContent=item.rarity+' · '+slots[item.slot][0];
+          button.dataset.grade=item.rarity;
+          button.append(rarity);
+        }
         button.append(icon,text);
         if(item===theme.item)button.classList.add('todayKit');
         if(!kit.available(item.id)){
           button.disabled=true;
           button.title='开档案袋解锁';
-          button.setAttribute('aria-label',item.name+'，开档案袋解锁');
+          button.setAttribute('aria-label',item.name+'，'+slots[item.slot]+'，开档案袋解锁');
         }
         button.onclick=()=>{
+          const locked=!kit.available('emperor');
           kit.toggle(item.id);
-          const on=kit.chosen()[slot]===item.id;
-          update(on?kit.lines[item.id]:'已摘下'+item.name+' · 自动保存');
+          const on=kit.chosen()[item.slot]===item.id;
+          const found=locked&&kit.available('emperor');
+          update(found?'隐藏背饰「皇帝的作品集」已永久解锁！':on?kit.lines[item.id]:'已摘下'+item.name+' · 自动保存');
           refresh(on);
         };
         row.append(button);controls.push([button,item]);

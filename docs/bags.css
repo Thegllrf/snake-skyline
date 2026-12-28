@@ -1,4 +1,4 @@
-#panel[data-view=bags]{width:min(440px,99%);overscroll-behavior:contain}
+#panel[data-view=bags]{width:min(440px,99%);overscroll-behavior:contain;scroll-padding:50px 0 12px;touch-action:pan-y}
 #panel[data-view=bags] #panelBody{padding:12px 12px 4px}
 #panel[data-view=bags] .actions{padding:6px 12px 15px}
 #panel[data-view=bags] .panelBar{position:sticky;top:0;z-index:4}
@@ -25,12 +25,18 @@
 .bagOpening .bagFace{animation:bagFall .42s .33s ease-in forwards}
 .bagOpening .bagPaper{animation:bagRise .38s .35s ease-out forwards}
 .bagOpening::after{animation:bagFlash .41s .29s ease-in forwards}
-.bagHeadline{padding:17px 6px;font-size:19px;font-weight:900}
-.bagShelf{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin:12px 0 9px}
-#bags .bagSlot{display:flex;flex-direction:column;min-width:0;height:auto;padding:4px 1px 7px;gap:3px;background:#fffbed}
-#bags .bagSlot:disabled{background:#eae3d5;color:#6c6170;box-shadow:inset 0 2px #d2c8b4;cursor:default;translate:none}
-.bagSlot canvas,.bagSlot span{display:grid;place-items:center;width:100%;aspect-ratio:1.6;font:900 20px/1 monospace;image-rendering:pixelated}
-.bagSlot small{font-size:clamp(10px,3vw,12px);white-space:nowrap;line-height:1.25}
+.bagHeadline{padding:8px 2px;font-size:17px;font-weight:900}
+.bagAlbum{display:flex;justify-content:space-between;align-items:center;margin:12px 0 7px;font-weight:900}
+.bagAlbum span{font:900 13px/1.5 monospace;padding:0 8px;background:var(--ink);color:#fff6d0;border-radius:5px}
+.bagShelf{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px 6px;margin-bottom:12px}
+#bags .bagSlot{position:relative;display:flex;flex-direction:column;min-width:0;height:auto;padding:11px 1px 6px;gap:2px;background:#fffbed;touch-action:pan-y}
+#bags .bagSlot[data-rarity=SSR]{background:linear-gradient(135deg,#e4ceff,#fffdf1 55%,#cebaff)}
+#bags .bagSlot[data-rarity=UR]{background:linear-gradient(135deg,#ffcf64,#fff8c9 55%,#ffa375)}
+#bags .bagSlot:disabled{background:#eae3d5;color:#66576a;box-shadow:inset 0 2px #d2c8b4;cursor:default;translate:none;opacity:1;border-color:#aa9ca1}
+.bagSlot canvas,.bagSlot span{display:grid;place-items:center;width:min(78%,80px);height:auto;aspect-ratio:1.6;font:900 24px/1 monospace;image-rendering:pixelated}
+.bagSlot small{font-size:clamp(11px,3.1vw,13px);line-height:1.25;text-wrap:balance}
+.bagRank{position:absolute;top:0;left:0;padding:1px 4px 2px;font:900 10px/1.1 monospace;letter-spacing:.04em;background:#6327a3;color:white;border-radius:3px 0 5px 0}
+.bagSlot[data-rarity=UR] .bagRank{background:#962743;color:#ffeb93}
 .bagTip{font-size:13px;color:#4b4667;margin:7px 3px;line-height:1.5}
 .bagRow{display:flex;gap:8px;margin:6px 0 2px;align-items:center;justify-content:center}
 #bags .bagRow button{height:37px;flex:1;min-width:0;white-space:nowrap;padding-inline:2px}

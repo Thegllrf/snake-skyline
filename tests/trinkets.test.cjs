@@ -3,9 +3,9 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs'),vm=require('node:vm');
 const SnakeGame=require('../docs/engine.js');
 const source=fs.readFileSync(require.resolve('../docs/trinkets.js'),'utf8');
-function closet(saved={},owned=[]){
+function closet(saved={},owned=[],icons=[]){
   const localStorage={getItem:k=>saved[k],setItem:(k,v)=>{saved[k]=v}};
-  const window={SnakeGame,Bags:{has:id=>owned.includes(id)}};
+  const window={SnakeGame,Bags:{has:id=>owned.includes(id),icon:(c,id)=>icons.push(id)}};
   const document={createElement:()=>({getContext:()=>({
     fillRect(){},save(){},restore(){},translate(){},scale(){}
   })})};
@@ -24,7 +24,7 @@ test('seven free trinkets follow the actual Beijing daily brief rotation',()=>{
     seen.add(current.item.id);
   }
   assert.equal(seen.size,7);
-  assert.equal(kit.items.filter(i=>!kit.available(i.id)).length,5);
+  assert.equal(kit.items.filter(i=>!kit.available(i.id)).length,10);
   for(const item of kit.items){
     assert.equal(kit.image(item.id,1),kit.image(item.id,1));
     assert.equal(kit.image(item.id).width,24);
@@ -78,7 +78,65 @@ test('hidden outfit combinations follow equipped slots, survive reload and clear
   assert.equal(kit.secret()[0],'小班家教证');
   assert.match(closet(save).secret()[1],/系统已拦截/);
   kit.toggle('lock');assert.equal(kit.secret(),null);
-  for(const [a,b,title] of [['lunch','caps','名校常驻'],['carton','ruler','弹性考勤'],['ring','rocket','榜一见习家属'],['pulse','lock','仅限探视']]){
+  for(const [a,b,title] of [['lunch','caps','名校常驻'],['carton','ruler','弹性考勤'],['ring','rocket','榜一见习家属'],['pulse','lock','仅限探视'],['carton','rocket','连续创业者']]){
     kit.clear();kit.toggle(a);kit.toggle(b);assert.equal(kit.secret()[0],title);
   }
+});
+
+test('rare items share their actual bag icons, need ownership, and fit all four slots',()=>{
+  const owned=[],icons=[],store={},kit=closet(store,owned,icons);
+  for(const item of kit.items.filter(i=>i.rarity)){
+    const {id,slot}=item;
+    assert.match(item.rarity,/^(SSR|UR)$/);
+    kit.toggle(id);
+    assert.equal(kit.chosen()[slot],undefined);
+    owned.push(id);kit.toggle(id);
+    assert.equal(kit.chosen()[slot],id);
+    assert.equal(kit.image(id),kit.image(id));
+  }
+  assert.deepEqual(icons,['veil','blackcard','license','fund']);
+  assert.deepEqual({...closet(store,owned).chosen()},{head:'veil',neck:'blackcard',tail:'license',back:'fund'});
+  const blocked=closet(store);
+  const ctx={save(){},restore(){},drawImage(){assert.fail('drew a locked prop')}};
+  blocked.draw(ctx,Array.from({length:6},(_,i)=>({x:120-i*24,y:24})),24);
+  blocked.head(ctx,100,20,30,false,0,'classic');
+});
+
+test('the blank portfolio is a permanent, free back item gated by wearing both props',()=>{
+  const saved={},kit=closet(saved,['emperor']);
+  kit.toggle('emperor');
+  assert.equal(kit.chosen().back,undefined);
+  kit.toggle('ring');kit.toggle('ring');kit.toggle('caps');
+  assert.equal(kit.available('emperor'),false);
+  kit.toggle('duck');kit.toggle('ring');
+  assert.equal(kit.available('emperor'),true);
+  assert.equal(kit.chosen().back,'duck');
+  kit.toggle('emperor');assert.equal(closet(saved).chosen().back,'emperor');
+  kit.clear();
+  const next=closet(saved);
+  assert.equal(next.available('emperor'),true);
+  next.toggle('emperor');assert.deepEqual({...next.chosen()},{back:'emperor'});
+  next.toggle('emperor');assert.deepEqual({...next.chosen()},{});
+  const old={'skyline.trinkets':JSON.stringify({neck:'ring',tail:'caps'})};
+  assert(closet(old).available('emperor'));
+  assert.equal(closet({'skyline.trinkets':'{"back":"emperor"}'}).chosen().back,undefined);
+});
+
+test('combinations expose the new wardrobe lines and preserve earlier secrets',()=>{
+  const kit=closet({},['shades','veil','blackcard','fund','pencil']);
+  for(const [x,y,title,line] of [
+    ['shades','caps','学历滤镜','三次上传毕业证'],
+    ['blackcard','lock','家族办公室','三代风控'],
+    ['fund','ruler','建筑学世家','沉没成本'],
+    ['pencil','mute','独立研究员','同行表示不认识他'],
+    ['veil','caps','国际化人才','英文地名'],
+    ['lunch','caps','名校常驻','不要放香菜'],
+    ['ring','rocket','榜一见习家属','六次婚']
+  ]){
+    kit.clear();kit.toggle(x);kit.toggle(y);
+    const result=kit.secret();
+    assert.equal(result[0],title);assert(result[1].includes(line));
+  }
+  for(const {id} of kit.items)assert(kit.lines[id]);
+  assert.match(kit.lines.ruler,/天使轮/);
 });

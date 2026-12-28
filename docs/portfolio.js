@@ -38,6 +38,34 @@
   const mono='Menlo,"Courier New",monospace';
   const pad=n=>String(n).padStart(2,'0');
 
+  // The emperor's print deliberately carries no player name, rank or drawing.
+  // The shield is the academy's own pixel snake in collegiate colours.
+  function makeEmperorPrint(degree){
+    const sheet=document.createElement('canvas');
+    sheet.width=1080;sheet.height=1350;
+    const c=sheet.getContext('2d');
+    const navy='#162953',gold='#ad8036';
+    c.fillStyle='#fffefa';c.fillRect(0,0,sheet.width,sheet.height);
+    c.save();c.translate(540,90);
+    const shield=new Path2D('M-72 0H72V68Q72 124 0 152Q-72 124 -72 68Z');
+    c.fillStyle=navy;c.fill(shield);c.lineWidth=4;c.strokeStyle=gold;c.stroke(shield);
+    c.save();c.translate(0,9);c.scale(.88,.87);c.lineWidth=2;c.strokeStyle='#f2d99e';c.stroke(shield);c.restore();
+    c.fillStyle='#fffefa';
+    c.fill(new Path2D('M-42 31H35V39H44V64H-14V77H42V98H33V107H-23V98H-36V88H18V85H-42Z'));
+    c.fillStyle=navy;c.fillRect(23,42,9,10);
+    c.fillStyle='#ffd376';c.fillRect(32,64,6,8);
+    c.fill(new Path2D('M0 116L5 122L0 128L-5 122Z'));
+    c.restore();
+    c.textAlign='center';c.fillStyle=navy;
+    c.font='900 65px '+sans;c.fillText('蛇 蛇 建 筑 学 院',540,328,855);
+    c.font='bold 25px Georgia,serif';c.fillText('S N A K E   S K Y L I N E    ·    S C H O O L   O F   A R C H I T E C T U R E',540,376,800);
+    c.fillStyle=gold;c.fillRect(357,415,160,2);c.fillRect(563,415,160,2);
+    c.fill(new Path2D('M540 407L549 416L540 425L531 416Z'));
+    c.fillStyle=navy;c.font='700 43px '+sans;
+    c.fillText(degree,540,500);
+    return sheet.toDataURL('image/png');
+  }
+
   function makeSheet(game, date) {
     const {edges,first,last,steps}=game.drawing();
     const topic=game.daily||game.practice;
@@ -240,30 +268,58 @@
   }
 
   function attach(game,date,root=document) {
-    const render=makeSheet(game,date);
+    // Create the regular canvas only if it will be displayed. Both editions
+    // use the same share, download, long-press and clipboard paths.
+    const toggle=root===document&&game.emperor&&root.querySelector('#toggleEdition');
+    const degree=game.score>=10?'建筑学硕士':'建筑学硕士（在读）';
+    let blank=!!toggle,cover,render;
     const image=root.querySelector('#sheet,.galleryImage'), share=root.querySelector('#sharePrint,.galleryShare');
     const download=root.querySelector('#savePrint,.gallerySave'), info=root.querySelector('#shareInfo,.galleryInfo');
     const ua=navigator.userAgent;
     const embedded=/MicroMessenger|WeChat|Weibo|QQ\/|\bwv\b/i.test(ua);
     const ios=/iP(hone|ad|od)/i.test(ua) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
     const touch=embedded || ios || /Android|Mobile/i.test(ua) || matchMedia('(pointer:coarse)').matches;
-    const filename='snake-skyline-'+game.score+'.png';
+    const filename=()=>blank?'snake-skyline-emperor.png':'snake-skyline-'+game.score+'.png';
     let pending,timer,name,rank,score,url,file,original,sharing=false,lastOwner;
+    if(toggle){
+      toggle.parentElement.hidden=false;
+      toggle.onclick=()=>{
+        const saved=pending||{author:name,owner:lastOwner};
+        blank=!blank;
+        try{
+          pending=saved;
+          flush(true);
+        }catch{
+          blank=!blank;
+          info.textContent='切换失败，仍可保存当前图片。';
+          return;
+        }
+        toggle.textContent=blank?'看原作':'看学历';
+        root.querySelector('#editionName').textContent=blank?'皇帝的作品集':'原版作品集';
+        root.querySelector('#editionInfo').textContent=blank?'仅同等学历可见':'署名和轨迹可见';
+      };
+    }
     if(root===document)window.onacademytitlechange=()=>{
       if(!image.isConnected)return;
       game.credit=Academy.title();
       const saved=pending||{author:name,owner:lastOwner};name=null;update(saved.author,saved.owner);flush();
     };
-    function flush() {
+    function flush(force=false) {
       clearTimeout(timer);
       if(!pending)return;
       const {author,owner}=pending;
       pending=null;
-      if(name===author && rank===owner?.rank && score===owner?.score && url)return;
+      if(!force && name===author && rank===owner?.rank && score===owner?.score && url)return;
       lastOwner=owner;name=author;rank=owner?.rank;score=owner?.score;
-      url=render(name,owner);file=null;
+      if(!force&&blank&&url)return;
+      if(blank)url=cover??=makeEmperorPrint(degree);
+      else{
+        render??=makeSheet(game,date);
+        url=render(name,owner);
+      }
+      file=null;
       image.src=url;
-      image.alt=(name||'匿名同学')+'的天际线作品集，本局 '+game.score+' 分，'+
+      image.alt=blank?'皇帝的作品集，只有蛇蛇建筑学院校徽和'+degree+'字样':(name||'匿名同学')+'的天际线作品集，本局 '+game.score+' 分，'+
         (owner?(game.daily?'每日赛排名第 ':'全球排名第 ')+rank+' 名，最高 '+score+' 分':'未上榜')+(game.bonusCount?'，偷刷医药费 '+game.bonusCount+' 次':'');
       if(original?.isConnected){original.src=url;original.alt=image.alt;}
       info.textContent='';
@@ -281,7 +337,7 @@
         const bin=atob(url.slice(url.indexOf(',')+1));
         const bytes=new Uint8Array(bin.length);
         for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
-        file=new File([bytes],filename,{type:'image/png'});
+        file=new File([bytes],filename(),{type:'image/png'});
       }
       return file;
     }
@@ -294,7 +350,7 @@
       flush();
       const a=document.createElement('a');
       if(embedded || ios || !('download' in a))return preview();
-      a.href=url;a.download=filename;
+      a.href=url;a.download=filename();
       image.parentNode.append(a);
       try {a.click();}
       catch {return preview();}
