@@ -7,7 +7,7 @@
   scenery.setAttribute('aria-hidden','true');
   canvas.before(scenery);
   const scene=scenery.getContext('2d',{alpha:false});
-  let splashPainted,stepStart=0;
+  let splashPainted,stepStart=0,deadline=Infinity,lean=null;
   const face = new Image();
   face.src = 'head.jpg';
   const portrait = matchMedia('(max-width:650px) and (orientation:portrait), (pointer:coarse) and (orientation:portrait)');
@@ -352,7 +352,21 @@
     if(activePanel||ending) return;
     if(game.state==='ready') start();
     const accepted=game.turn(dir);
-    if(accepted&&!duel.live&&!game.moves.length)nextTick=performance.now();
+    if(!accepted||game.queue.length!==1)return;
+    const now=performance.now();
+    lean={dir,at:now,move:game.moves.length+1};
+    // Finish the current segment promptly without jumping over the corner.
+    // Borrow from this step only. The normal clock limits repeated taps, so
+    // steering cannot add extra steps to a live race.
+    const remaining=nextTick-now;
+    if(remaining<=0)return;
+    const budget=duel.live?145:Math.min(150,Math.max(96,190-4*game.score)*.8);
+    const due=Math.max(deadline-budget,now+(before?Math.min(58,remaining*.31):0));
+    if(due>=nextTick)return;
+    const fraction=(due-now)/remaining;
+    if(before)stepStart=now-(now-stepStart)*fraction;
+    if(bite?.food)bite.travel=Math.min(bite.travel,Math.max(1,due-bite.start));
+    nextTick=due;
   }
   const keys={ArrowUp:'up',ArrowRight:'right',ArrowDown:'down',ArrowLeft:'left',KeyW:'up',KeyD:'right',KeyS:'down',KeyA:'left'};
   document.addEventListener('keydown',e=>{
@@ -411,7 +425,7 @@
   canvas.onpointermove=e=>{
     if(!finger||!e.isPrimary) return;
     const dx=e.clientX-finger.x, dy=e.clientY-finger.y;
-    if(Math.max(Math.abs(dx),Math.abs(dy))<12)return;
+    if(Math.max(Math.abs(dx),Math.abs(dy))<9)return;
     steer(Math.abs(dx)>Math.abs(dy)?(dx<0?'left':'right'):(dy<0?'up':'down'));
     finger={x:e.clientX,y:e.clientY,turned:true};
   };
@@ -425,7 +439,7 @@
   window.addEventListener('blur',pause);
 
   function schedule(delay) {
-    nextTick=performance.now()+delay;
+    lean=null;deadline=nextTick=performance.now()+delay;
   }
   function tick() {
     if(game.state!=='playing')return;
@@ -436,7 +450,9 @@
     duel.tick(oldBonus);
     const bonus=duel.bonus(game);
     const interval=duel.live?180:Math.max(96,190-4*game.score);
-    nextTick=stepStart+interval;
+    // Repay an early turn over several cells instead of a long pause.
+    deadline=Math.max(deadline,stepStart)+interval;
+    nextTick=Math.min(deadline,stepStart+interval*1.20);
     const promoted=Math.floor(game.score/10)>Math.floor(previousScore/10);
     if(oldBonus && bonus && (oldBonus.x!==bonus.x || oldBonus.y!==bonus.y)){
       walk={from:oldBonus,start:performance.now()};
@@ -550,6 +566,20 @@
       const b=before?.[i]||before?.[i-1]||a;
       return {x:(b.x+(a.x-b.x)*blend+.5)*grid,y:(b.y+(a.y-b.y)*blend+.5)*grid};
     });
+    // The head leans into a legal turn immediately. Body, pickup and
+    // collision coordinates still follow only the discrete grid path.
+    if(lean&&!reduced.matches&&game.state==='playing'){
+      const delta=lean.move-game.moves.length;
+      if(delta<0)lean=null;
+      else {
+        const amount=grid*.105*Math.min(1,Math.max(0,(now-lean.at+8)/21))*(delta?1:(1-blend)**2);
+        const head=points[0];
+        if(lean.dir==='up')head.y-=amount;
+        if(lean.dir==='down')head.y+=amount;
+        if(lean.dir==='left')head.x-=amount;
+        if(lean.dir==='right')head.x+=amount;
+      }
+    }
     Art.person(ctx,points,grid,game.state==='playing'?t:0,skin);
     const {x,y}=points[0];
     const edge=Math.min(y, height-y);
