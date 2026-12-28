@@ -12,13 +12,14 @@ async function harness(pre=0,mode='live'){
     moveTo(x,y){head=[x/20-.5,y/20-.5]}},{get(o,k){return o[k]??noop}});
   const elements = {};
   const node=name=>elements[name]??={
-    textContent:'',value:'',classList:{remove:noop,toggle:noop},
+    isConnected:true,dataset:{},replaceChildren:noop,textContent:'',value:'',classList:{remove:noop,toggle:noop},
     querySelectorAll:()=>[],getBoundingClientRect:()=>({width:300,height:340}),getContext:()=>ctx};
   const world={SnakeGame:Game,Architect:{episodes:250},location:{protocol:'https:'},AbortController,
     document:{getElementById:id=>id==='matchResult'||id==='rejoin'?null:node(id),createElement:()=>node('image')},
     performance:{now:()=>now},devicePixelRatio:3,drawGrandma:()=>{target=true},Art:{food:noop,cap:noop},
     setTimeout(fn,ms){if(ms===5500)return -1;clock={fn,ms};return clock},clearTimeout(t){if(t===clock)clock=null},
     async fetch(url,{body}){
+      if(JSON.parse(body).action==='list')return {ok:true,json:async()=>({rooms:[]})};
       calls.push(JSON.parse(body)); const rep=replies.shift();if(rep instanceof Error)throw rep;
       return {ok:true,json:async()=>rep};
     }};

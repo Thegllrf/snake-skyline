@@ -1,8 +1,13 @@
 // Two-player challenges. Room credentials are independent of the public leaderboard.
+import {standings} from './elo.mjs';
+import {makeAccess,checkAccess} from './room-access.mjs';
+
 const site = 'https://thegllrf.github.io';
 const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const directions = {u:'up', r:'right', d:'down', l:'left'};
 const maxBytes = 32768;
+const onlineFor = 15000;
+const heartbeatEvery = 5000;
 
 async function parse(request) {
   if (!request.body || Number(request.headers.get('content-length')) > maxBytes) return null;
@@ -41,29 +46,71 @@ function replay(Game,{mode,seed},moves) {
   return {score:game.score,hits,done:Number(game.state === 'over' || game.state === 'won')};
 }
 
+const readyCutoff = (mode,now) => mode==='live' ? now-120000 : 0;
+
 function publicRoom(row,side) {
+  const now=Date.now(), cutoff=readyCutoff(row.mode,now);
   const player = p => ({
     name:row[p+'name'],moves:row[p+'moves'],score:row[p+'score'],
-    done:Boolean(row[p+'done']),time:row[p+'time'],
+    done:Boolean(row[p+'done']),time:row[p+'time'],ready:row[p+'ready']>cutoff,
   });
-  const {code,mode,seed,expires,start} = row;
-  return {code,mode,seed,expires,start,now:Date.now(),side,claims:JSON.parse(row.claims),
+  const {code,mode,seed,expires,start,round} = row;
+  return {code:code.slice(0,8),mode,seed,expires,start,round,now,side,claims:JSON.parse(row.claims),
+    lobby:Boolean(row.lobby),listed:Boolean(row.listed),
+    title:row.title || row.aname+'的房间',locked:Boolean(row.pass),
     a:player('a'),b:row.bkey ? player('b') : null};
 }
 
-async function create(db,mode,player,name) {
+// D1 executes the batch as one transaction. The second vote observes the first
+// even when both clients read an empty pair of votes before either write.
+async function voteReady(db,row,side,ready,initial) {
+  const {code,round,mode}=row,now=Date.now(),cutoff=readyCutoff(mode,now);
+  const allowed=' WHERE code=? AND round=? AND expires>? AND '+side+'key=? AND '+
+    (initial?"mode='live' AND lobby=1 AND round=1 AND start IS NULL":'adone=1 AND bdone=1');
+  const args=[code,round,now,row[side+'key']];
+  const vote=side+'ready';
+  const statements=[db.prepare('UPDATE rooms SET '+vote+'=?'+allowed+
+    (ready?' AND '+vote+'<=?':'')).bind(ready?now:0,...args,...(ready?[cutoff]:[]))];
+  const both=allowed+' AND bkey IS NOT NULL AND aready>? AND bready>?';
+  if (ready && initial) {
+    statements.push(db.prepare('UPDATE rooms SET start=?,aready=0,bready=0'+both)
+      .bind(now+4500,...args,cutoff,cutoff));
+  } else if (ready) {
+    const columns='mode,seed,expires,start,akey,bkey,aname,bname,amoves,bmoves,'+
+      'ascore,bscore,adone,bdone,atime,btime,claims,round,aready,bready,lobby,listed,seen,title,pass,misses,locktime';
+    const random=crypto.getRandomValues(new Uint32Array(1))[0];
+    const seed=random===row.seed ? (random+1)>>>0 : random;
+    statements.push(
+      db.prepare('INSERT INTO rooms(code,'+columns+") SELECT code||':'||round,"+columns+
+        ' FROM rooms'+both).bind(...args,cutoff,cutoff),
+      db.prepare('UPDATE rooms SET round=round+1,seed=?,start=?,atime=?,btime=?,'+
+        "amoves='',bmoves='',ascore=0,bscore=0,adone=0,bdone=0,claims='{}',aready=0,bready=0"+
+        both).bind(seed,mode==='live'?now+4500:null,now,now,...args,cutoff,cutoff)
+    );
+  }
+  statements.push(db.prepare('SELECT * FROM rooms WHERE code=? AND expires>? AND '+side+'key=?')
+    .bind(code,now,row[side+'key']));
+  const result=await db.batch(statements);
+  return result.at(-1).results[0];
+}
+
+async function create(db,mode,player,name,lobby,listed,access) {
   const now = Date.now(), expires = now + (mode === 'live' ? 2 : 168) * 3600000;
   const seed = crypto.getRandomValues(new Uint32Array(1))[0];
   // Amortize bounded cleanup on creation. Never sweep the table for each poll.
   const cleanup = db.prepare('DELETE FROM rooms WHERE code IN '+
     '(SELECT code FROM rooms WHERE expires<=? ORDER BY expires LIMIT 16)').bind(now);
+  const withdraw = listed && db.prepare(
+    'UPDATE rooms SET listed=0,aready=0 WHERE akey=? AND listed=1 AND bkey IS NULL'
+  ).bind(player);
   for (let attempt=0; attempt<3; attempt++) {
     const code = Array.from(crypto.getRandomValues(new Uint8Array(8)),n=>alphabet[n & 31]).join('');
     const insert = db.prepare(
-      'INSERT INTO rooms(code,mode,seed,expires,akey,aname,atime) VALUES(?,?,?,?,?,?,?) '+
+      'INSERT INTO rooms(code,mode,seed,expires,akey,aname,atime,lobby,listed,seen,title,pass) '+
+      'VALUES(?,?,?,?,?,?,?,?,?,?,?,?) '+
       'ON CONFLICT(code) DO NOTHING RETURNING *'
-    ).bind(code,mode,seed,expires,player,name,now);
-    const [,result] = await db.batch([cleanup,insert]);
+    ).bind(code,mode,seed,expires,player,name,now,Number(lobby),Number(listed),lobby?now:0,access.title,access.pass);
+    const result = (await db.batch(withdraw?[cleanup,withdraw,insert]:[cleanup,insert])).at(-1);
     if (result.results.length) return result.results[0];
   }
   return null;
@@ -76,6 +123,14 @@ export async function rooms(request,db,Game) {
     'Access-Control-Allow-Headers':'Content-Type',
   };
   const send = (obj,status=200) => Response.json(obj,{status,headers});
+  async function sendRoom(row,side) {
+    const result=publicRoom(row,side);
+    if (row.mode==='live' && (row.start===null || (row.adone && row.bdone))) {
+      // Ratings are optional. A temporary failure must not interrupt a game.
+      try {result.ratings=await standings(db,row);} catch {}
+    }
+    return send(result);
+  }
   const fail = (error,status=400) => send({error},status);
   const origin = request.headers.get('origin');
   if (origin && origin !== site && origin !== new URL(request.url).origin) return fail('origin',403);
@@ -84,24 +139,41 @@ export async function rooms(request,db,Game) {
 
   const data = await parse(request).catch(()=>null);
   if (!data || typeof data.key !== 'string' || !/^[a-f0-9]{64}$/.test(data.key)) return fail('invalid');
-  const {action,mode,key,moves} = data;
+  const {action,mode,key,moves,round=1,ready,lobby=false,listed=false} = data;
   const code = typeof data.code === 'string' ? data.code.trim().toUpperCase() : '';
   const name = typeof data.name === 'string' ? data.name.normalize('NFKC').trim() : '';
   const validName = /^[\p{L}\p{N}][\p{L}\p{M}\p{N} _·.-]{0,11}$/u.test(name);
-  if (!['create','join','sync'].includes(action)) return fail('invalid');
+  if (!['create','list','join','sync','ready','rematch','unlist'].includes(action)) return fail('invalid');
+  if (!Number.isSafeInteger(round) || round<1) return fail('invalid');
+  if ((action==='rematch' || action==='ready') && (data.round===undefined || typeof ready!=='boolean' || moves!==undefined))
+    return fail('invalid');
   if (action === 'create') {
     if (!['live','async'].includes(mode)) return fail('invalid');
+    if (typeof lobby!=='boolean' || typeof listed!=='boolean' || (lobby && mode!=='live') || (listed && !lobby))
+      return fail('invalid');
     if (!validName) return fail('name');
-  } else if (!/^[A-HJ-NP-Z2-9]{8}$/.test(code)) return fail('invalid');
+  } else if (action!=='list' && !/^[A-HJ-NP-Z2-9]{8}$/.test(code)) return fail('invalid');
   if (moves !== undefined && (typeof moves !== 'string' || moves.length>30000 || /[^urdl]/.test(moves)))
     return fail('replay',422);
   if (action !== 'sync' && moves) return fail('invalid');
 
   try {
     const player = await identity(key);
+    if (action==='list') {
+      const now=Date.now();
+      const {results}=await db.prepare(
+        "SELECT code,aname AS name,akey=? AS own,title,pass<>'' AS locked FROM rooms WHERE mode='live' "+
+        'AND lobby=1 AND listed=1 AND bkey IS NULL AND expires>? AND seen>? ORDER BY seen DESC,code LIMIT 20'
+      ).bind(player,now,now-onlineFor).all();
+      return send({rooms:results.map(({code,name,own,title,locked})=>({
+        code,name,own:Boolean(own),title:title || name+'的房间',locked:Boolean(locked)
+      }))});
+    }
     if (action === 'create') {
-      const row = await create(db,mode,player,name);
-      return row ? send(publicRoom(row,'a')) : fail('unavailable',503);
+      const access=await makeAccess(data,name);
+      if (access.error) return fail(access.error);
+      const row = await create(db,mode,player,name,lobby,listed,access);
+      return row ? sendRoom(row,'a') : fail('unavailable',503);
     }
 
     const read = () => db.prepare('SELECT * FROM rooms WHERE code=? AND expires>?')
@@ -110,24 +182,69 @@ export async function rooms(request,db,Game) {
     if (!row) return fail('missing',404);
     const side = row.akey===player ? 'a' : row.bkey===player ? 'b' : null;
     if (action === 'join') {
-      if (side) return send(publicRoom(row,side));
+      if (side) return sendRoom(row,side);
       if (row.bkey) return fail('full',409);
       if (row.mode==='async' && !row.adone) return fail('waiting',409);
       if (!validName) return fail('name');
+      if ((listed && !row.listed) || (row.listed && row.seen<=Date.now()-onlineFor)) return fail('offline',409);
+      const denied=await checkAccess(db,row,data.password);
+      if (denied) return fail(denied,denied==='locked'?429:403);
       const now = Date.now();
       const joined = await db.prepare(
         'UPDATE rooms SET bkey=?,bname=?,btime=?,start=? '+
-        'WHERE code=? AND expires>? AND akey=? AND bkey IS NULL RETURNING *'
-      ).bind(player,name,now,row.mode==='live' ? now+4500 : null,code,now,row.akey).first();
-      if (joined) return send(publicRoom(joined,'b'));
+        'WHERE code=? AND expires>? AND expires=? AND akey=? AND pass=? AND bkey IS NULL '+
+        'AND listed=? AND (listed=0 OR seen>?) RETURNING *'
+      ).bind(player,name,now,row.mode==='live' && !row.lobby ? now+4500 : null,
+        code,now,row.expires,row.akey,row.pass,row.listed,now-onlineFor).first();
+      if (joined) return sendRoom(joined,'b');
       // Two guests may have read the same vacant seat, including a retried join.
       row = await read();
       if (!row) return fail('missing',404);
-      return row.bkey===player ? send(publicRoom(row,'b')) : fail('full',409);
+      if (!row.bkey) return fail('offline',409);
+      return row.bkey===player ? sendRoom(row,'b') : fail('full',409);
     }
 
     if (!side) return fail('invalid',403);
-    if (moves===undefined || moves===row[side+'moves']) return send(publicRoom(row,side));
+    if (action==='unlist') {
+      if (side!=='a') return fail('invalid',403);
+      if (row.bkey) return fail('full',409);
+      if (!row.listed) return sendRoom(row,side);
+      const removed=await db.prepare(
+        'UPDATE rooms SET listed=0,aready=0 WHERE code=? AND akey=? AND bkey IS NULL AND expires>? RETURNING *'
+      ).bind(code,player,Date.now()).first();
+      return removed ? sendRoom(removed,side) : fail('full',409);
+    }
+    if (action==='rematch' || action==='ready') {
+      if (round<row.round) return sendRoom(row,side);
+      if (round>row.round) return fail('invalid');
+      const initial=action==='ready';
+      if (initial) {
+        if (!row.lobby || row.mode!=='live') return fail('invalid');
+        if (row.start!==null) return sendRoom(row,side);
+      } else if (!row.adone || !row.bdone) return fail('waiting',409);
+      const latest=await voteReady(db,row,side,ready,initial);
+      return latest ? sendRoom(latest,side) : fail('missing',404);
+    }
+    if (moves===undefined) {
+      const now=Date.now();
+      if (side==='a' && row.lobby && !row.bkey && row.seen<=now-heartbeatEvery) {
+        row=await db.prepare('UPDATE rooms SET seen=? WHERE code=? AND akey=? AND expires>? '+
+          'AND bkey IS NULL AND seen<=? RETURNING *').bind(now,code,player,now,now-heartbeatEvery).first()
+          || await read();
+        if (!row || row.akey!==player) return fail('missing',404);
+      }
+      return sendRoom(row,side);
+    }
+    // Legacy clients send moves without a round. They can only confirm round one.
+    async function archived() {
+      if (round>row.round) return fail('replay',422);
+      const old=await db.prepare('SELECT * FROM rooms WHERE code=? AND round=? AND expires>? AND '+
+        side+'key=? AND '+side+'moves=?').bind(code+':'+round,round,Date.now(),player,moves).first();
+      return old ? sendRoom(old,side) : fail('replay',422);
+    }
+    if (round!==row.round) return await archived();
+    if (moves===row[side+'moves']) return sendRoom(row,side);
+    if (row.mode==='async' && side==='b' && !row.adone) return fail('waiting',409);
     if (row.mode==='live') {
       if (!row.start) return fail('waiting',409);
       const elapsed = Date.now()-row.start;
@@ -142,7 +259,7 @@ export async function rooms(request,db,Game) {
     // from the verified contacts; targets have no effect on the movement path.
     for (let attempt=0; attempt<3; attempt++) {
       const previous = row[side+'moves'];
-      if (moves===previous) return send(publicRoom(row,side));
+      if (moves===previous) return sendRoom(row,side);
       if (row[side+'done'] || !moves.startsWith(previous)) return fail('replay',422);
       const claims = JSON.parse(row.claims);
       for (const wave of game.hits) claims[wave] ??= side;
@@ -150,12 +267,13 @@ export async function rooms(request,db,Game) {
       const now = Date.now();
       const saved = await db.prepare(
         'UPDATE rooms SET '+side+'moves=?, '+side+'score=?, '+side+'done=?, '+side+'time=?, claims=? '+
-        'WHERE code=? AND expires>? AND '+side+'key=? AND '+side+'moves=? AND claims=? RETURNING *'
-      ).bind(moves,score,game.done,now,JSON.stringify(claims),code,now,player,previous,row.claims).first();
-      if (saved) return send(publicRoom(saved,side));
+        'WHERE code=? AND round=? AND expires>? AND '+side+'key=? AND '+side+'moves=? AND claims=? RETURNING *'
+      ).bind(moves,score,game.done,now,JSON.stringify(claims),code,round,now,player,previous,row.claims).first();
+      if (saved) return sendRoom(saved,side);
       row = await read();
       if (!row) return fail('missing',404);
       if (row[side+'key']!==player) return fail('invalid',403);
+      if (round!==row.round) return await archived();
     }
     return fail('unavailable',503);
   } catch {

@@ -20,3 +20,14 @@ CREATE TABLE `rooms` (
 --> statement-breakpoint
 CREATE INDEX `room_expiry` ON `rooms` (`expires`);
 ALTER TABLE `rooms` ADD `claims` text DEFAULT '{}' NOT NULL;
+ALTER TABLE `rooms` ADD `round` integer DEFAULT 1 NOT NULL;
+ALTER TABLE `rooms` ADD `aready` integer DEFAULT 0 NOT NULL;
+ALTER TABLE `rooms` ADD `bready` integer DEFAULT 0 NOT NULL;
+ALTER TABLE `rooms` ADD `lobby` integer DEFAULT 0 NOT NULL;
+ALTER TABLE `rooms` ADD `listed` integer DEFAULT 0 NOT NULL;
+ALTER TABLE `rooms` ADD `seen` integer DEFAULT 0 NOT NULL;
+ALTER TABLE `rooms` ADD `title` text DEFAULT '' NOT NULL;
+ALTER TABLE `rooms` ADD `pass` text DEFAULT '' NOT NULL;
+ALTER TABLE `rooms` ADD `misses` integer DEFAULT 0 NOT NULL;
+ALTER TABLE `rooms` ADD `locktime` integer DEFAULT 0 NOT NULL;
+CREATE INDEX `lobby_seen` ON `rooms` (`listed`,`seen`);

@@ -14,6 +14,7 @@ async function setup(t) {
   const db = new DatabaseSync(':memory:');
   t.after(()=>db.close());
   db.exec(readFileSync(require.resolve('../leaderboard/add-rooms.sql'),'utf8'));
+  db.exec(readFileSync(require.resolve('../leaderboard/add-elo.sql'),'utf8'));
   // This adapter can hold simultaneous reads open until both see the same row.
   let gate;
   const race = () => {
@@ -39,7 +40,17 @@ async function setup(t) {
         };
       }};
     },
-    batch(stmts) {return stmts.map(s=>s.all());},
+    batch(stmts) {
+      db.exec('BEGIN');
+      try {
+        const results=stmts.map(s=>s.all());
+        db.exec('COMMIT');
+        return results;
+      } catch(e) {
+        db.exec('ROLLBACK');
+        throw e;
+      }
+    },
   };
   function request(data,method='POST',from=origin) {
     const body = typeof data === 'string' ? data : JSON.stringify(data);
@@ -52,11 +63,29 @@ async function setup(t) {
     const res = await request(data);
     const room = await res.json();
     assert.equal(res.status,status,JSON.stringify(room));
-    if (status===200) {
-      assert.deepEqual(Object.keys(room).sort(),['a','b','claims','code','expires','mode','now','seed','side','start']);
+    if (status===200 && data.action==='list') {
+      assert.deepEqual(Object.keys(room),['rooms']);
+      for (const entry of room.rooms) {
+        assert.deepEqual(Object.keys(entry).sort(),['code','locked','name','own','title']);
+        for (const flag of ['own','locked']) assert.equal(typeof entry[flag],'boolean');
+      }
+    } else if (status===200) {
+      assert.deepEqual(Object.keys(room).filter(k=>k!=='ratings').sort(),['a','b','claims','code','expires','listed','lobby','locked',
+        'mode','now','round','seed','side','start','title']);
+      if (room.ratings) {
+        assert.deepEqual(Object.keys(room.ratings).sort(),['a','b']);
+        for (const rating of Object.values(room.ratings).filter(Boolean)) {
+          assert.deepEqual(Object.keys(rating).sort(),['delta','rating']);
+        }
+      }
+      for (const flag of ['lobby','listed','locked']) assert.equal(typeof room[flag],'boolean');
+      assert.equal(typeof room.title,'string');
+      assert(Number.isSafeInteger(room.round) && room.round>=1);
+      assert.match(room.code,/^[A-HJ-NP-Z2-9]{8}$/);
       for (const p of [room.a,room.b].filter(Boolean)) {
-        assert.deepEqual(Object.keys(p).sort(),['done','moves','name','score','time']);
+        assert.deepEqual(Object.keys(p).sort(),['done','moves','name','ready','score','time']);
         assert.equal(typeof p.done,'boolean');
+        assert.equal(typeof p.ready,'boolean');
       }
     }
     return room;
@@ -230,4 +259,277 @@ test('a live pickup can coincide with regular food; async keeps independent rule
   const b = await call({...guest,action:'sync',code:asyncRoom.code,moves});
   assert.equal(b.b.score,6);
   assert.deepEqual(b.claims,{});
+});
+
+async function completed(t,mode='live') {
+  const fixture=await setup(t);
+  const {db,call}=fixture;
+  const {code}=await call({...host,action:'create',mode});
+  const vote=(player,ready=true,round=1)=>({action:'rematch',...player,code,round,ready});
+  const sync=(player,moves,round)=>({action:'sync',...player,code,round,moves});
+  await call(vote(host),409);
+  if (mode==='live') {
+    await call({...guest,action:'join',code});
+    db.prepare('UPDATE rooms SET seed=1514,start=?').run(Date.now()-15000);
+  }
+  await call(sync(host,mode==='live'?'rrrruuuu'+'l'.repeat(12):'rrrrrrrr'));
+  if (mode==='async') await call({...guest,action:'join',code});
+  await call(vote(host),409);
+  const first=await call(sync(guest,'rrrrrrrr'));
+  assert(first.a.done && first.b.done);
+  assert(!first.a.ready && !first.b.ready);
+  return {...fixture,code,first,vote,sync};
+}
+
+test('simultaneous live rematch votes archive once and reset the same two seats',async t=>{
+  const {db,code,first,call,vote,sync,race}=await completed(t);
+  assert.deepEqual(first.claims,{0:'a'});
+  race();
+  const results=await Promise.all([call(vote(host)),call(vote(guest))]);
+  assert.deepEqual(results.map(r=>r.round).sort(),[1,2]);
+  const next=await call(sync(guest,undefined,1));
+  assert.equal(next.round,2);
+  assert.equal(next.code,code);
+  assert.equal(next.expires,first.expires);
+  assert.notEqual(next.seed,first.seed);
+  assert.equal(next.start,next.a.time+4500);
+  assert.equal(next.start,next.b.time+4500);
+  assert.deepEqual(next.claims,{});
+  for (const side of ['a','b']) {
+    assert.deepEqual(next[side],{name:first[side].name,time:next.start-4500,
+      moves:'',score:0,done:false,ready:false});
+  }
+  assert.equal((await call(sync(host,'r',2),409)).error,'early');
+  const retry=await call(vote(guest));
+  assert.equal(retry.round,2);
+  assert.equal(retry.start,next.start);
+  assert.equal(retry.seed,next.seed);
+  assert.equal((await call(vote(host,false))).a.ready,false);
+  const rejoin=await call({...guest,action:'join',code});
+  assert.equal(rejoin.round,2);
+  assert.equal(rejoin.side,'b');
+  assert.equal((await call({...other,action:'join',code},409)).error,'full');
+  assert.deepEqual(db.prepare('SELECT code FROM rooms ORDER BY code').all().map(r=>r.code),[code,code+':1']);
+
+  // Legacy retries refer to the first round only. Matching results can still rank.
+  for (const round of [undefined,1]) {
+    const archived=await call(sync(host,first.a.moves,round));
+    assert.equal(archived.round,1);
+    assert.equal(archived.code,code);
+    assert.equal(archived.seed,first.seed);
+    assert.deepEqual(archived.claims,first.claims);
+    assert.equal(archived.a.score,first.a.score);
+    assert.equal(archived.a.moves,first.a.moves);
+    assert.equal(archived.a.time,first.a.time);
+    assert.equal(archived.start,first.start);
+    await call(sync(host,'rrrr',round),422);
+  }
+  await call(sync(host,'r',3),422);
+  await call({...sync(host,first.a.moves,1),code:code+':1'},400);
+  assert.equal((await call(sync(host))).a.moves,'');
+});
+
+test('ready can be canceled, expires after two minutes in live rooms and never renews on duplicate vote',async t=>{
+  const {db,call,vote,sync}=await completed(t);
+  await call(vote(other),403);
+  for (const invalid of [{round:0},{round:undefined},{round:1.5},{round:2},{ready:undefined},
+    {ready:1},{ready:'true'},{moves:''}]) await call({...vote(host),...invalid},400);
+  assert.equal((await call(vote(host))).a.ready,true);
+  const earlier=Date.now()-60000;
+  db.prepare('UPDATE rooms SET aready=?').run(earlier);
+  await call(vote(host));
+  assert.equal(db.prepare('SELECT aready FROM rooms').get().aready,earlier);
+  assert.equal((await call(vote(host,false))).a.ready,false);
+  const waiting=await call(vote(guest));
+  assert.equal(waiting.round,1);
+  assert.equal(waiting.b.ready,true);
+  db.prepare('UPDATE rooms SET bready=?').run(Date.now()-120001);
+  assert.equal((await call(sync(host))).b.ready,false);
+  assert.equal((await call(vote(host))).round,1);
+  assert.equal((await call(vote(guest))).round,2);
+});
+
+test('async rematches keep the original host first and preserve each completed round',async t=>{
+  const {db,code,call,vote,sync,first}=await completed(t,'async');
+  const ready=await call(vote(guest));
+  assert.equal(ready.b.ready,true);
+  db.prepare('UPDATE rooms SET bready=?').run(Date.now()-86400000);
+  assert.equal((await call(sync(host))).b.ready,true);
+  const next=await call(vote(host));
+  assert.equal(next.round,2);
+  assert.equal(next.start,null);
+  const guestJoin=await call({...guest,action:'join',code});
+  assert.equal(guestJoin.side,'b');
+  assert.equal(guestJoin.a.done,false);
+  assert.equal((await call(sync(guest,'r',2),409)).error,'waiting');
+  const finished=await call(sync(host,'u'.repeat(9),2));
+  assert.equal(finished.a.done,true);
+  assert.equal((await call(sync(guest,'rrrrrrrr',2))).b.done,true);
+  await call(vote(host,true,2));
+  const stale=await call(vote(host,false,1));
+  assert.equal(stale.round,2);
+  assert.equal(stale.a.ready,true);
+  assert.equal((await call(vote(guest,true,2))).round,3);
+  assert.equal((await call(sync(host,first.a.moves))).seed,first.seed);
+  assert.equal((await call(sync(host,finished.a.moves,2))).seed,finished.seed);
+  assert.equal((await call(sync(guest))).round,3);
+  db.exec('UPDATE rooms SET expires=0');
+  await call(sync(host,first.a.moves,1),404);
+  await call(vote(host,true,3),404);
+});
+
+test('failed round reset rolls back both the archive and the triggering ready vote',async t=>{
+  const {db,call,sync,vote,first}=await completed(t);
+  await call(vote(host));
+  db.exec("CREATE TRIGGER stop_reset BEFORE UPDATE OF round ON rooms BEGIN SELECT RAISE(ABORT,'failed'); END");
+  assert.equal((await call(vote(guest),503)).error,'unavailable');
+  assert.equal(db.prepare('SELECT count(*) AS n FROM rooms').get().n,1);
+  const unchanged=await call(sync(guest));
+  assert.equal(unchanged.round,1);
+  assert.equal(unchanged.a.ready,true);
+  assert.equal(unchanged.b.ready,false);
+  assert.equal(unchanged.a.score,first.a.score);
+  db.exec('DROP TRIGGER stop_reset');
+  assert.equal((await call(vote(guest))).round,2);
+});
+
+const lobbyRequest={...host,action:'create',mode:'live',lobby:true,listed:true};
+const listRequest={action:'list',key:guest.key};
+
+test('manual lobby requires two fresh votes for first start and protects the countdown from retries',async t=>{
+  const {db,call,race}=await setup(t);
+  const {code}=await call({...lobbyRequest,listed:false});
+  const vote=(player,ready=true)=>({...player,action:'ready',code,round:1,ready});
+  assert.equal((await call(vote(host))).a.ready,true);
+  assert.equal((await call(vote(host,false))).a.ready,false);
+  await call(vote(host));
+  db.prepare('UPDATE rooms SET aready=?').run(Date.now()-120001);
+  const joined=await call({...guest,action:'join',code});
+  assert.equal(joined.start,null);
+  assert.equal(joined.a.name,host.name);
+  assert.equal(joined.b.name,guest.name);
+  assert.equal(joined.a.ready,false);
+  assert.equal((await call({...guest,action:'sync',code,moves:'r',round:1},409)).error,'waiting');
+  await call(vote(other),403);
+  await call({...vote(host),round:2},400);
+  await call({...vote(host),ready:1},400);
+  race();
+  const results=await Promise.all([call(vote(host)),call(vote(guest))]);
+  assert.equal(results.filter(r=>r.start===null).length,1);
+  const started=results.find(r=>r.start!==null);
+  assert(started.start-started.now>4000 && started.start-started.now<=4500);
+  assert.equal(started.a.ready,false);
+  assert.equal(started.b.ready,false);
+  for(const retry of [vote(host),vote(guest,false),{...guest,action:'join',code}]) {
+    assert.equal((await call(retry)).start,started.start);
+  }
+  db.prepare('UPDATE rooms SET start=?').run(Date.now()-10000);
+  for(const player of [host,guest]) await call({...player,code,action:'sync',moves:'rrrrrrrr',round:1});
+  for(const player of [host,guest]) await call({...player,code,action:'rematch',round:1,ready:true});
+  const next=await call(vote(host));
+  assert.equal(next.round,2);
+  assert.equal(next.lobby,true);
+  assert(next.start);
+  assert.equal((await call({...host,code,action:'sync',round:1,moves:'rrrrrrrr'})).lobby,true);
+});
+
+test('listed rooms require recent host heartbeat, write at most every five seconds and close when filled',async t=>{
+  const {db,call}=await setup(t);
+  const created=await call({...lobbyRequest,title:'天际线决赛'});
+  const {code}=created;
+  assert(created.lobby && created.listed && !created.locked);
+  const entry={code,name:host.name,title:'天际线决赛',locked:false,own:false};
+  assert.deepEqual((await call(listRequest)).rooms,[entry]);
+  assert.deepEqual((await call({...listRequest,key:host.key})).rooms,[{...entry,own:true}]);
+  const seen=()=>db.prepare('SELECT seen FROM rooms').get().seen;
+  const ping={...host,action:'sync',code};
+  const join={...guest,action:'join',code,listed:true};
+  const initial=seen();
+  await call(ping);
+  assert.equal(seen(),initial);
+  db.prepare('UPDATE rooms SET seen=?').run(Date.now()-16000);
+  assert.deepEqual((await call(listRequest)).rooms,[]);
+  assert.equal((await call(join,409)).error,'offline');
+  assert.equal((await call({...join,listed:false},409)).error,'offline');
+  await call(ping);
+  const recent=seen();
+  assert(recent>Date.now()-1000);
+  await call(ping);
+  assert.equal(seen(),recent);
+  const hostReady=await call({...host,action:'ready',code,round:1,ready:true});
+  assert.equal(hostReady.a.ready,true);
+  const lobby=await call(join);
+  assert.equal(lobby.start,null);
+  assert.equal(lobby.a.ready,true);
+  assert.deepEqual((await call(listRequest)).rooms,[]);
+  assert((await call({...guest,action:'ready',code,round:1,ready:true})).start);
+  assert.equal((await call({...host,action:'unlist',code},409)).error,'full');
+});
+
+test('one listing per host, explicit withdrawal and private invitations stay independent',async t=>{
+  const {db,call}=await setup(t);
+  const a=await call(lobbyRequest);
+  const b=await call(lobbyRequest);
+  const privateRoom=await call({...lobbyRequest,listed:false});
+  const legacy=await call({...host,action:'create',mode:'live'});
+  assert.deepEqual((await call(listRequest)).rooms.map(r=>r.code),[b.code]);
+  assert.equal((await call({...host,action:'sync',code:a.code})).listed,false);
+  const unlist={...host,action:'unlist',code:b.code};
+  await call({...unlist,key:guest.key},403);
+  assert.equal((await call(unlist)).listed,false);
+  assert.equal((await call(unlist)).listed,false);
+  assert.deepEqual((await call(listRequest)).rooms,[]);
+  assert.equal((await call({...guest,action:'join',code:b.code,listed:true},409)).error,'offline');
+  db.exec('UPDATE rooms SET seen=0');
+  const invited=await call({...guest,action:'join',code:privateRoom.code});
+  assert.equal(invited.listed,false);
+  assert.equal(invited.start,null);
+  await call({...host,action:'ready',code:legacy.code,round:1,ready:true},400);
+  assert((await call({...guest,action:'join',code:legacy.code})).start);
+});
+
+test('public listings exclude old, private and expired rooms and are capped at twenty',async t=>{
+  const {db,call}=await setup(t);
+  await call({...listRequest,key:undefined},400);
+  for(const bad of [{lobby:false},{listed:1},{mode:'async'},{lobby:'true'}])await call({...lobbyRequest,...bad},400);
+  for(let i=0;i<23;i++)await call({...lobbyRequest,key:i.toString(16).padStart(64,'0')});
+  assert.equal((await call(listRequest)).rooms.length,20);
+  db.exec('UPDATE rooms SET expires=0 WHERE code IN (SELECT code FROM rooms LIMIT 5)');
+  assert.equal((await call(listRequest)).rooms.length,18);
+});
+
+test('locked public rooms keep credentials private and limit guesses without blocking returning seats',async t=>{
+  const {call,db}=await setup(t);
+  const open={...host,action:'create',mode:'live',lobby:true,listed:true,title:'设计系'};
+  for(const password of ['123','    ','x'.repeat(25),false]){
+    assert.equal((await call({...open,password},400)).error,'passwordLength');
+  }
+  const password='四月下雪',r=await call({...open,password});
+  const join={action:'join',...guest,code:r.code};
+  const listing=await call({...guest,action:'list'});
+  assert.deepEqual(listing.rooms,[{code:r.code,locked:true,name:host.name,own:false,title:open.title}]);
+  const {pass}=db.prepare('SELECT pass FROM rooms').get();
+  assert(pass && !pass.includes(password));
+  for(const response of [r,listing]){
+    assert(!JSON.stringify(response).includes(password));
+    assert(!JSON.stringify(response).includes(pass));
+  }
+  assert.equal((await call(join,403)).error,'password');
+  for(let i=0;i<5;i++)assert.equal((await call({...join,password:'0000'},403)).error,'wrongPassword');
+  assert.equal((await call({...join,password},429)).error,'locked');
+  assert.equal((await call({...join,...host})).side,'a');
+  db.exec('UPDATE rooms SET locktime=0');
+  assert.equal((await call({...join,password})).side,'b');
+  assert.equal((await call(join)).side,'b');
+  assert.equal((await call({...guest,action:'list'})).rooms.length,0);
+});
+
+test('live round ratings survive retries and archive reads while asynchronous runs are unrated',async t=>{
+  const {db,first,code,call,sync,vote}=await completed(t);
+  assert.deepEqual(first.ratings,{a:{rating:1016,delta:16},b:{rating:984,delta:-16}});
+  assert.deepEqual((await call({...host,action:'join',code})).ratings,first.ratings);
+  await call(vote(host));await call(vote(guest));
+  assert.deepEqual((await call(sync(guest,'rrrrrrrr',1))).ratings,first.ratings);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM elo_matches').get().n,1);
+  assert.equal((await completed(t,'async')).first.ratings,undefined);
 });

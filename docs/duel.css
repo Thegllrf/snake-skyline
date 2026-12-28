@@ -23,15 +23,15 @@
 #matchLabels #rightLabel{background:#ffcfdf}
 body #cabinet.paired{width:min(96vw,1350px,calc((100svh - 322px)*var(--scale)*2 + 54px))}
 .paired #board{width:100%;height:auto}
-#panel[data-view=lobby]{width:min(414px,100%)}
-#lobby{display:grid;gap:11px;padding-bottom:9px}
+#panel[data-view=lobby]{width:min(470px,100%)}
+#lobby{display:grid;grid-template-columns:minmax(0,1fr);gap:9px;padding-bottom:9px}
 #lobby input{min-width:0;width:100%;border:2px solid var(--ink);background:#fffef8;border-radius:6px;box-shadow:inset 0 3px #d9dacb;font:700 16px system-ui;padding:7px 10px;color:inherit;user-select:text;-webkit-user-select:text}
 #lobby button{height:auto;min-height:41px}
 .mode{text-align:left;justify-content:start;gap:12px;padding:9px 10px;border-radius:8px}
 .mode i{display:grid;place-content:center;font:900 16px/1 Menlo,monospace;min-width:42px;min-height:38px;border-radius:5px;background:#1e1e4a;color:#ffe67b}
 .mode small{display:block;font-weight:600;font-size:12px}
 #versusAI{background:#ffe280;box-shadow:inset 0 -3px #f8b744,0 3px var(--ink)}
-#createLive{background:#acffdf;box-shadow:inset 0 -3px #5fd6b9,0 3px var(--ink)}
+#createPublic{background:#acffdf;box-shadow:inset 0 -3px #5fd6b9,0 3px var(--ink)}
 #createAsync{background:#e0dcff;box-shadow:inset 0 -3px #ada5f7,0 3px var(--ink)}
 #lobby .roomTip,.roomTip{color:#575174;font-size:12px;margin:0}
 #joinRoom{background:#5050cf;color:white;box-shadow:inset 0 -3px #34359f,0 3px var(--ink)}
@@ -55,4 +55,48 @@ body #cabinet.paired{width:min(96vw,1350px,calc((100svh - 322px)*var(--scale)*2 
 }
 @media(orientation:landscape) and (max-height:520px){
   body #cabinet.paired{width:min(calc(97vw - var(--key-w,0px)*3 - 32px),calc((100svh - 142px)*var(--scale)*2 + 34px))}
+}
+
+/* The same two seats can play another round without a new invitation. */
+#roundTitle{margin:14px 0 9px;text-align:center;color:#3e3793;font-size:17px}
+#seats{display:grid;gap:7px}
+#seats div{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:9px 11px;background:#e1e1ff;border:2px solid var(--ink);border-radius:7px}
+#seats bdi{overflow-wrap:anywhere;min-width:0}
+#seats span{flex:none;font-size:14px}
+#seats div.prepared{background:#aef6d8}
+#readyHint{color:#575174;font-size:14px;min-height:46px;padding-top:9px;text-align:center}
+#ready{width:100%;height:44px;background:#7ce7bb;box-shadow:0 3px var(--ink),inset 0 -3px #3eb98e;margin-bottom:10px;font-size:17px}
+#ready.prepared{background:#ffdbd4;box-shadow:0 3px var(--ink),inset 0 -3px #e7b0a6}
+.actions:has(#rematch:not([hidden])){gap:8px}
+.actions #rematch:not([hidden])~button{padding-inline:10px;font-size:15px}
+.actions #rematch:not([hidden])+#action{flex:none;min-width:54px;letter-spacing:0;border:2px solid var(--ink);border-radius:6px;background:var(--cream);box-shadow:0 3px var(--ink),inset 0 -3px #d6c8b4}
+@media(max-width:360px){#panel .actions:has(#rematch:not([hidden])){padding-inline:9px}#panel .actions #rematch{padding-inline:7px}}
+
+/* Room directory and invitations */
+#panel[data-view=lobby] .panelBar{position:sticky;top:0;z-index:1}
+#panel[data-view=rematch] .panelBar h2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#lobby .fields input{flex:1 1 0}
+#lobby .roomTip{line-height:1.45;font-weight:600}
+#lobby .zoneLabel{display:flex;justify-content:space-between;align-items:center;font-size:15px;gap:8px}
+.zoneLabel small,#seats small,#roomList small{font:650 12px/1.55 system-ui;color:#575174;display:block}
+#lobby #reloadRooms{min-height:28px;font-size:14px;color:#403bba}
+#roomList{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;max-height:133px;overflow-y:auto;overscroll-behavior:contain;min-height:54px;padding:7px 9px;align-items:center;text-align:center;background:#e4e1ff;border:2px solid #ada8de;border-radius:8px;color:#494663;font-size:14px}
+#roomList button{padding:5px 10px;text-align:left;justify-content:space-between;background:#fffefa;gap:6px;box-shadow:0 2px #8e88b4;border-color:#827bb7;color:var(--ink)}
+#roomList button:hover{background:#ebfff2}
+#roomList span{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#roomList b{flex:none;font-size:13px;color:#3834b2}
+#lobby #quickMatch{background:#ffdf55;box-shadow:inset 0 -4px #f7ae26,0 3px var(--ink);font-size:15px;padding-inline:17px}
+#roomHint:empty{display:none}
+.twoModes{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:9px}
+#lobby .mode{padding:6px 2px 8px;text-align:center;justify-content:center}
+#lobby #rejoin{background:#d5f5ff;box-shadow:inset 0 -3px #92cee9,0 3px var(--ink);font-size:14px}
+#joinForm:has(#joinPassword:not([hidden])) #joinRoom{padding-inline:7px}
+#matchResult .eloChange{color:#a2ffd4;display:block;font-size:13px}
+@media(max-width:380px){
+  #panel[data-view=lobby] #panelBody{padding-inline:10px}
+  #lobby .fields{gap:6px}
+  #lobby input{padding-inline:6px}
+  #lobby .mode small{font-size:11px}
+  #joinForm:has(#joinPassword:not([hidden])){display:grid;grid-template-columns:minmax(0,1fr) auto}
+  #joinForm:has(#joinPassword:not([hidden])) #joinCode{grid-column:1/-1}
 }

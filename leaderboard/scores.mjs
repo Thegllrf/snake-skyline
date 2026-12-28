@@ -25,7 +25,8 @@ async function parse(request) {
 
 async function verifiedRace(db,Game,game,key) {
   const {cols,rows,rules,seed,moves,score,bonusCount,race} = game;
-  const {code,side} = race ?? {};
+  const {code,side,round=1} = race ?? {};
+  if(!Number.isSafeInteger(round)||round<1)return null;
   if (cols!==15 || rows!==17 || ![1,2].includes(rules) || !Number.isInteger(seed) ||
       typeof moves!=='string' || !Number.isInteger(score) || !Number.isInteger(bonusCount) ||
       typeof code!=='string' || !/^[A-HJ-NP-Z2-9]{8}$/.test(code) ||
@@ -34,16 +35,16 @@ async function verifiedRace(db,Game,game,key) {
   const now = Date.now();
   if (rules===2) {
     const [row] = await db.batch([db.prepare(
-      "SELECT code FROM rooms WHERE code=? AND mode='async' AND expires>? AND seed=? AND "+
+      "SELECT code FROM rooms WHERE code IN (?,?) AND round=? AND mode='async' AND expires>? AND seed=? AND "+
       side+"key=? AND "+side+"done=1 AND "+side+"moves=? AND "+side+"score=?"
-    ).bind(code,now,seed,owner,moves,score)]);
+    ).bind(code,code+':'+round,round,now,seed,owner,moves,score)]);
     return row.results.length ? Game.verifiedGame(game) : null;
   }
   const [result] = await db.batch([db.prepare(
-    "SELECT claims FROM rooms WHERE code=? AND mode='live' AND start<=? AND expires>? "+
+    "SELECT claims FROM rooms WHERE code IN (?,?) AND round=? AND mode='live' AND start<=? AND expires>? "+
     "AND bkey IS NOT NULL AND seed=? AND "+side+"key=? AND "+side+"done=1 "+
     "AND "+side+"moves=? AND "+side+"score=?"
-  ).bind(code,now,now,seed,owner,moves,score)]);
+  ).bind(code,code+':'+round,round,now,now,seed,owner,moves,score)]);
   if (!result.results.length) return null;
   const claims = JSON.parse(result.results[0].claims);
   const won = Object.values(claims).filter(s=>s===side).length;
@@ -112,7 +113,7 @@ export async function scores(request, db, Game) {
       const {cols,rows,seed,moves,score,race,bonusCount} = data.game;
       // Identical paths are possible on two copies of the same multiplayer board.
       const run = await fingerprint(JSON.stringify(inRoom
-        ? [cols,rows,seed,moves,race.code,race.side] : [cols,rows,seed,moves]));
+        ? [cols,rows,seed,moves,race.code,race.side,...(race.round>1?[race.round]:[])] : [cols,rows,seed,moves]));
       // Older clients did not offer to publish a drawing. Keep their scores private
       // with respect to the route, and only derive linework from a verified game.
       const id = data.publishDrawing===true ? crypto.randomUUID() : null;

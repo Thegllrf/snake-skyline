@@ -177,3 +177,18 @@ test('a tied async challenge accepts both verified replays even with identical m
   }
   assert.equal((await call()).total,2);
 });
+
+test('previous room rounds stay verifiable without letting ranks cross between rounds',async t=>{
+  const {call,a,b}=await liveFixture(t);
+  const second=side=>({...side,game:{...side.game,race:{...side.game.race,round:2}}});
+  await call(second(a),422);
+  call.db.exec("UPDATE rooms SET code=code||':1'");
+  const result=await call(a);
+  assert.equal(result.mine.score,7);
+  assert.equal((await call(undefined,200,undefined,result.mine.work)).bonusCount,1);
+  await call({...a,key:'e'.repeat(64),game:{...a.game,race:{...a.game.race,round:1}}},409);
+  await call({...a,game:{...a.game,race:{...a.game.race,round:-1}}},422);
+  call.db.exec("UPDATE rooms SET round=2,code='ABCDEF23'");
+  await call(b,422);
+  assert.equal((await call(second(b))).mine.score,2);
+});

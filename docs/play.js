@@ -179,6 +179,7 @@
   }
   function panel(type,title,button,html,extra='') {
     activePanel = type;
+    $('rematch').hidden=true;
     $('panel').dataset.view=type;
     $('cabinet').inert=$('pad').inert=true;
     document.querySelector('.repo').inert=true;
@@ -213,7 +214,7 @@
   }
   function closePanel() {
     if(ending)return;
-    if(activePanel==='room'||activePanel==='lobby')return home();
+    if(activePanel==='room'||activePanel==='lobby'||activePanel==='rematch')return home();
     if (activePanel==='pause') resume();
     else if (game.state==='paused') {
       panel('pause','游戏暂停','继续游戏','<p class="big">当前得分　<strong>'+two(game.score)+'</strong></p>','回到首页');
@@ -250,7 +251,7 @@
     }
   }
   function result() {
-    panel('end',game.state==='won'?'完美通关！':game.score>startBest?'刷新最高分！':'本局作品集',duel.online?'对战大厅':'再来一局',
+    panel('end',game.state==='won'?'完美通关！':game.score>startBest?'刷新最高分！':'本局作品集',duel.online?'大厅':'再来一局',
       `<div class="printFrame"><img id="sheet" alt="本局作品集" width="1080" height="1350"></div>
        <section id="resultTools">
          <div class="summary"><strong>${two(game.score)}</strong> 分 <span>${game.graduated?'拿到 '+Math.floor(game.score/10)+' 份毕业证！':'还差 '+(10-game.score)+' 分毕业'}</span></div>
@@ -329,7 +330,7 @@
   // backdrop taps, and absorb a short burst of touch input over the buttons.
   $('curtain').onclick=e=>{if(e.target===$('curtain') && activePanel!=='end')closePanel();};
   $('curtain').addEventListener('click',e=>{
-    if(activePanel!=='end'||performance.now()>=protectUntil||!e.target.closest('#action,#second,#dismiss'))return;
+    if(activePanel!=='end'||performance.now()>=protectUntil||!e.target.closest('#action,#second,#dismiss,#rematch'))return;
     if(e.pointerType==='touch'||e.sourceCapabilities?.firesTouchEvents||matchMedia('(pointer:coarse)').matches){
       e.preventDefault();e.stopImmediatePropagation();
     }

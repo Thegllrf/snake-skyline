@@ -2,11 +2,13 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const endpoint='https://snake-skyline-scores.handymedal256.chatgpt.site/api/rooms';
-  const base='https://thegllrf.github.io/snake-skyline/';
+  const base='https://thegllrf.github.io/snake-skyline/?v=11';
   const directions={u:'up',d:'down',r:'right',l:'left'};
   const liveStep=180;
   const errors={invalid:'请填 8 位房号。',name:'昵称用 1–12 个字，以文字或数字开头。',
-    missing:'房间不存在或已过期。',full:'这个房间已经满员。',waiting:'房主还没跑完，等一会再来。',
+    title:'房间名最多 16 字。',passwordLength:'房间密码请填 4–24 个字符。',
+    password:'房间已上锁，请输入密码。',wrongPassword:'密码不正确，请再试一次。',locked:'尝试次数较多，请等 30 秒再试。',
+    offline:'房主已离开，换个房间试试。',missing:'房间不存在或已过期。',full:'这个房间已经满员。',waiting:'房主还没跑完，等一会再来。',
     replay:'记录和服务器不一致，请从大厅重进房间。'};
   const opposite=s=>s==='a'?'b':'a';
   function advance(g,moves,limit=moves.length){
@@ -42,6 +44,13 @@
     }
     let session=null,epoch=0,clock;
     function clear(){
+      const old=session;
+      if(old?.waiting&&old.mode==='live'&&(old.r[old.r.side].ready||old.voting)){
+        post({action:old.r.start===null?'ready':'rematch',code:old.r.code,round:old.r.round,ready:false}).catch(()=>{});
+      }
+      if(old?.waiting&&old.r.listed&&!old.r.b&&old.r.side==='a'){
+        post({action:'unlist',code:old.r.code}).catch(()=>{});
+      }
       epoch++;clearTimeout(clock);session=null;
       $('cabinet').classList.remove('paired');
       $('rival').hidden=$('matchLabels').hidden=true;
@@ -61,18 +70,37 @@
       const id=epoch,last=read('lastRoom',null),offline=location.protocol==='file:';
       panel('lobby','对战大厅','返回首页',`
         <div id="lobby">
-          <button id="versusAI" class="mode"><i>01</i><span>挑战 AI 建筑师<small>训练 ${window.Architect?.episodes??'…'} 局 · 同步走，你结束时比分</small></span></button>
           ${offline?'<p>好友联机请前往 <a href="'+base+'#battle">在线大厅</a>。</p>':`
-          <input id="roomName" aria-label="对战昵称" autocomplete="off" maxlength="12" placeholder="你的昵称，最多 12 字">
+          <div class="fields lobbyTop">
+            <input id="roomName" aria-label="你的玩家 ID" autocomplete="off" maxlength="12" placeholder="玩家 ID，最多 12 字">
+            <button id="quickMatch" data-directory disabled>快速匹配</button>
+          </div>
+          <div class="roomTip" data-directory>快速匹配会加入无密码的公开房，没人时用你的 ID 开公开房。</div>
+          <div class="zoneLabel" data-directory><span>公开房间</span><button id="reloadRooms" class="plain">刷新</button></div>
+          <div data-directory id="roomList" aria-live="polite">正在找对手…</div>
           <form class="fields" id="joinForm">
-            <input id="joinCode" aria-label="房号" placeholder="8 位房号" autocomplete="off" autocapitalize="characters" maxlength="8">
+            <input id="joinCode" aria-label="房号" placeholder="输入 8 位房号" autocomplete="off" autocapitalize="characters" maxlength="8">
+            <input id="joinPassword" aria-label="入房密码" type="password" placeholder="入房密码" autocomplete="off" maxlength="24" hidden>
             <button id="joinRoom" type="submit">加入房间</button>
           </form>
           <div id="roomHint" role="status"></div>
-          <button id="createLive" class="mode"><i>02</i><span>实时联机<small>邀请好友同时开跑 · 一份医药费，两条蛇抢</small></span></button>
-          <button id="createAsync" class="mode"><i>03</i><span>分时挑战<small>先跑一局，再发链接让好友挑战你的回放</small></span></button>
-          <div class="roomTip">两人房 · 昵称与走法在房间内共享。实时房保留 2 小时，分时房 7 天。上全球榜需另行提交。</div>
+          <div class="zoneLabel" data-directory><span>创建实时房</span><small>房间名和密码均可选</small></div>
+          <div class="fields" data-directory>
+            <input id="roomTitle" aria-label="房间名" placeholder="房间名" maxlength="16" autocomplete="off">
+            <input id="roomPassword" aria-label="房间密码" type="password" autocomplete="new-password" placeholder="密码 · 4–24 字" maxlength="24">
+          </div>
+          <div class="roomTip" id="inviteOnly" hidden>当前支持房号或链接邀请。好友加入后自动倒计时，第二局起双方准备再战。</div>
+          <div class="twoModes">
+            <button id="createPublic" data-directory disabled>开公开房</button>
+            <button id="createLive">开私密房</button>
+          </div>
+          <div class="roomTip" data-directory>公开房展示房间名和房主 ID。私密房仅凭房号或链接进入。请用临时密码。</div>
           ${last?.expires>Date.now()?'<button id="rejoin"></button>':''}`}
+          <div class="twoModes">
+            <button id="versusAI" class="mode"><span>AI 建筑师<small>训练 ${window.Architect?.episodes??'…'} 局 · 同步比拼</small></span></button>
+            ${offline?'':'<button id="createAsync" class="mode"><span>分时挑战<small>先跑一局，再发回放</small></span></button>'}
+          </div>
+          ${offline?'':'<div class="roomTip">同房可见双方 ID 和走法。实时房 2 小时，分时房 7 天。上榜另行提交。</div>'}
         </div>`);
       const bot=$('versusAI');
       bot.onclick=ai;
@@ -94,34 +122,129 @@
       $('roomName').value=read('roomName',read('nickname',''))||'蛇同学'+Math.floor(Math.random()*900+100);
       $('joinCode').value=code;
       if(code)$('roomHint').textContent='收到邀请！确认昵称后点「加入房间」。';
-      async function enter(mode,invite){
-        unlock();
-        const name=$('roomName').value.trim().normalize('NFKC');
-        const buttons=$('lobby').querySelectorAll('button');
-        buttons.forEach(b=>b.disabled=true);
-        $('roomHint').textContent='正在连接房间…';
-        const sent=performance.now();
+      let entering=false,listTimer,selected='',listing=0,directory;
+      const hint=$('roomHint'),pass=$('joinPassword'),number=$('joinCode'),list=$('roomList');
+      const current=()=>id===epoch&&list.isConnected;
+      const setBusy=value=>{
+        entering=value;
+        for(const b of $('lobby').querySelectorAll('button'))b.disabled=value||(b===bot&&!window.Architect);
+      };
+      // Older servers support invitations and rematches, but ignore passwords.
+      function capabilities(available){
+        directory=available;
+        if(!available)$('roomTitle').value=$('roomPassword').value='';
+        for(const node of $('lobby').querySelectorAll('[data-directory]'))node.hidden=!available;
+        $('inviteOnly').hidden=available;
+        $('createLive').textContent=available?'开私密房':'创建好友房';
+        $('quickMatch').disabled=$('createPublic').disabled=!available;
+      }
+      function showLock(room,fromList){
+        number.value=room;
+        selected=fromList?room:'';
+        pass.hidden=false;
+        pass.value='';
+        hint.textContent=errors.password;
+        pass.focus();
+      }
+      number.oninput=()=>{selected='';pass.hidden=true;pass.value='';hint.textContent='';};
+      async function loadRooms(){
+        if(!current()||entering)return;
+        const token=++listing;
+        clearTimeout(listTimer);
         try{
-          const r=await post(mode?{action:'create',mode,name}:{action:'join',name,code:invite});
-          if(id!==epoch)return;
-          save('roomName',r[r.side].name);
-          save('lastRoom',{code:r.code,expires:r.expires});
-          const s=session={mode:r.mode,r,peer:opposite(r.side),name:r[r.side].name};
-          if(r.mode==='live'&&!r.b)wait(s);
-          else prepare(s,sent);
+          const {rooms}=await post({action:'list'});
+          if(token!==listing||!current()||entering)return;
+          if(!directory)capabilities(true);
+          const signature=JSON.stringify(rooms);
+          if(signature!==list.dataset.rooms){
+            list.dataset.rooms=signature;
+            list.replaceChildren();
+            if(!rooms.length)list.textContent='暂时没有空房，开一间等对手吧。';
+            for(const room of rooms){
+              const row=document.createElement('button');
+              row.dataset.room=room.code;
+              const info=document.createElement('span'),host=document.createElement('small');
+              info.textContent=room.title;
+              host.textContent='房主 '+room.name+' · 1/2';
+              info.append(host);
+              const badge=document.createElement('b');
+              badge.textContent=room.own?'返回':room.locked?'🔒 密码加入':'加入 →';
+              row.append(info,badge);
+              row.onclick=()=>room.locked&&!room.own?showLock(room.code,true):enter('join',room.code,true);
+              list.append(row);
+            }
+          }
         }catch(e){
-          if(id!==epoch)return;
-          $('roomHint').textContent=errors[e.message]||'暂时连不上房间，请重试。';
-          buttons.forEach(b=>b.disabled=false);
+          if(token!==listing||!current())return;
+          if(e.message==='invalid')capabilities(false);
+          list.dataset.rooms='';list.textContent='暂时连不上大厅，点刷新重试。';
+        }finally{
+          if(token===listing&&current()&&!entering&&directory!==false)listTimer=setTimeout(loadRooms,5500);
         }
       }
+      async function enter(type,invite='',listed=false){
+        if(entering||!current())return;
+        if(type==='live'&&!directory&&(listed||$('roomTitle').value||$('roomPassword').value)){
+          hint.textContent='等待大厅连接后再创建房间。';
+          return;
+        }
+        unlock();setBusy(true);clearTimeout(listTimer);listing++;
+        const name=$('roomName').value.trim().normalize('NFKC');
+        const join=(room,password='',fromList=false)=>post({action:'join',name,code:room,password,listed:fromList});
+        const create=(mode,listed=false,title='',password='')=>post({
+          action:'create',mode,name,lobby:mode==='live',listed,title,password
+        });
+        hint.textContent=type==='quick'?'正在寻找对手…':'正在连接房间…';
+        let sent=performance.now();
+        try{
+          let r;
+          if(type==='quick'){
+            const {rooms}=await post({action:'list'});
+            for(const room of rooms.filter(x=>!x.locked&&!x.own).slice(0,3)){
+              if(!current())return;
+              sent=performance.now();
+              try{r=await join(room.code,'',true);break;}
+              catch(e){if(!['full','offline','missing'].includes(e.message))throw e;}
+            }
+            if(!current())return;
+            r||=await create('live',true);
+          }else if(type==='join'){
+            r=await join(invite,!pass.hidden&&number.value.trim().toUpperCase()===invite?pass.value:'',listed);
+          }else if(type==='async'){
+            r=await create('async');
+          }else{
+            r=await create('live',listed,$('roomTitle').value,$('roomPassword').value);
+          }
+          if(!current()){
+            if(r.listed&&r.side==='a'&&!r.b)post({action:'unlist',code:r.code}).catch(()=>{});
+            return;
+          }
+          save('roomName',r[r.side].name);
+          save('lastRoom',{code:r.code,expires:r.expires});
+          enterRoom(r,sent);
+        }catch(e){
+          if(!current())return;
+          setBusy(false);
+          if(!directory)$('quickMatch').disabled=$('createPublic').disabled=true;
+          if(e.message==='password'||e.message==='wrongPassword')showLock(invite,listed);
+          hint.textContent=errors[e.message]||'暂时连不上房间，请重试。';
+          loadRooms();
+        }
+      }
+      $('reloadRooms').onclick=loadRooms;
+      $('quickMatch').onclick=()=>enter('quick');
+      $('createPublic').onclick=()=>enter('live','',true);
       $('createLive').onclick=()=>enter('live');
       $('createAsync').onclick=()=>enter('async');
-      $('joinForm').onsubmit=e=>{e.preventDefault();enter(null,$('joinCode').value.trim().toUpperCase());};
+      $('joinForm').onsubmit=e=>{
+        e.preventDefault();const value=number.value.trim().toUpperCase();
+        enter('join',value,!!selected&&selected===value);
+      };
       if($('rejoin')){
         $('rejoin').textContent='返回上次房间 · '+last.code;
-        $('rejoin').onclick=()=>enter(null,last.code);
+        $('rejoin').onclick=()=>enter('join',last.code);
       }
+      loadRooms();
     }
     function invite(s){
       const box=$('invite');
@@ -154,13 +277,113 @@
       }
       clock=setTimeout(poll,350);
     }
+    function enterRoom(r,sent,requestReady=false){
+      clearTimeout(clock);
+      const s=session={mode:r.mode,r,peer:opposite(r.side),name:r[r.side].name};
+      if(r.mode==='live'&&r.lobby&&r.start===null)return roomLobby(s,false);
+      if(r.mode==='live'&&!r.b)return wait(s);
+      if(r[r.side].done || (r.mode==='async'&&r.side==='b'&&!r.a.done)){
+        return roomLobby(s,requestReady);
+      }
+      prepare(s,sent);
+    }
+
+    // Returning to a finished room shows its seats, never the old end dialog.
+    function roomLobby(s,requestReady){
+      const {code,round,side}=s.r,live=s.mode==='live';
+      const initial=live&&s.r.start===null;
+      s.waiting=true;
+      panel('rematch',live?(s.r.title||'实时联机'):'分时挑战','退出房间',
+        '<div id="invite"></div><div id="roundTitle"></div>'+
+        '<div id="seats"><div id="seatA"></div><div id="seatB"></div></div>'+
+        '<p id="readyHint" role="status"></p><button id="ready">准备再战</button>');
+      invite(s);
+      const button=$('ready'),hint=$('readyHint');
+      let busy=false,queued=requestReady,pendingVote;
+      function paint(){
+        const r=s.r,finished=r.a.done&&r.b?.done,me=r[side];
+        $('roundTitle').textContent=(live?(r.listed?'公开房':'私密房')+(r.locked?' · 已上锁':'')+' · ':'')+'第 '+round+' 局'+(finished?' · 已结束':'');
+        for(const id of ['a','b']){
+          const seat=$(id==='a'?'seatA':'seatB'),p=r[id];
+          const name=document.createElement('bdi'),badge=document.createElement('span');
+          name.textContent=p?(id===side?'你 · ':'')+p.name:'等待玩家加入';
+          const rating=r.ratings?.[id];
+          if(p){
+            const small=document.createElement('small');
+            small.textContent=(id==='a'?'房主':'挑战者')+(rating?' · Elo '+rating.rating:'');
+            name.append(small);
+          }
+          badge.textContent=!p?'空席':p.ready?'已准备':initial?'未准备':p.done?p.score+' 分':!live&&id==='b'&&!r.a.done?'等待回放':'进行中';
+          seat.classList.toggle('prepared',!!p?.ready);
+          seat.replaceChildren(name,badge);
+        }
+        button.hidden=!initial&&!finished;
+        button.disabled=busy;
+        button.textContent=me.ready?'取消准备':initial?'准备':'准备再战';
+        button.classList.toggle('prepared',me.ready);
+        if(initial){
+          hint.textContent=me.ready?'你已准备，等待对手。准备保留 2 分钟。':
+            !r.b?(r.listed?'房间已公开。可以先准备，也可以复制链接邀请好友。':'把房号或链接发给好友。双方准备后开始。'):
+            r[s.peer].ready?'对手已准备，点「准备」开始倒计时。':'双方都准备后开始倒计时。';
+          return;
+        }
+        hint.textContent=!finished ?
+          (!me.done?'房主跑完后，你会自动开始挑战回放。':!r.b?'复制链接邀请好友来挑战。':'等对手跑完，再开下一局。'):
+          me.ready?(live?'等对手准备，双方就绪后自动倒计时。准备保留 2 分钟。':'等对手准备，下一局依然由房主先跑。'):
+          (r[s.peer].ready?'对手已准备！':'双方准备后，')+(live?'倒计时开第 '+(round+1)+' 局。':'下一局房主先跑，好友随后挑战回放。');
+      }
+      async function refresh(ready){
+        if(session!==s)return;
+        if(busy){
+          if(ready!==undefined){pendingVote=ready;button.disabled=true;}
+          return;
+        }
+        clearTimeout(clock);busy=true;
+        const sent=performance.now();
+        if(ready!==undefined){s.voting=ready;button.disabled=true;hint.textContent=ready?'正在准备…':'正在取消准备…';}
+        try{
+          const r=await post(ready===undefined?{action:'sync',code,round}:{action:initial?'ready':'rematch',code,round,ready});
+          if(session!==s)return;
+          s.r=r;
+          if(r.round!==round||(initial&&r.start!==null)||(!r[side].done&&r.a.done))return enterRoom(r,sent);
+          busy=false;s.voting=false;
+          paint();
+          if(queued&&r.a.done&&r.b?.done){
+            queued=false;
+            if(!r[side].ready)return refresh(true);
+          }
+        }catch(e){
+          if(session!==s)return;
+          busy=false;button.disabled=false;
+          hint.textContent=errors[e.message]||'连接不稳，正在重新同步…';
+          if(e.message==='missing'){button.hidden=true;return;}
+        }
+        if(pendingVote!==undefined){
+          const vote=pendingVote;pendingVote=undefined;
+          return refresh(vote);
+        }
+        clock=setTimeout(()=>refresh(),live?800:1600);
+      }
+      button.onclick=()=>{queued=false;refresh(!s.r[side].ready);};
+      paint();
+      if(queued&&s.r.a.done&&s.r.b?.done){
+        queued=false;
+        refresh(true);
+      }else clock=setTimeout(()=>refresh(),400);
+    }
+    function rematch(){
+      const s=session;
+      if(!s?.r||!s.r[s.r.side].done)return;
+      unlock();
+      enterRoom(s.newRound||s.r,performance.now(),!s.newRound);
+    }
     function prepare(s,sent){
       const r=s.r,live=s.mode==='live',me=r[r.side],other=r[s.peer];
       const g=s.game=new SnakeGame(15,17,r.seed,live?1:2);
       g.playerName=me.name;
-      g.race={code:r.code,side:r.side};
+      g.race={code:r.code,side:r.side,round:r.round||1};
       g.start();advance(g,me.moves);
-      if(other){
+      if(other&&(live||r.side==='b')){
         s.rival=new SnakeGame(15,17,r.seed,live?1:2);
         s.rival.start();
         // Rejoining starts at the current snapshot. Later packets only extend the queue.
@@ -222,7 +445,8 @@
       if(s!==session || !s.r)return;
       clearTimeout(clock);
       const waiting=s.r[s.r.side].done;
-      if(waiting && s.r[s.peer]?.done)return;
+      if(s.newRound)return;
+      const ended=waiting&&s.r[s.peer]?.done;
       if(waiting && s.r.now-s.r[s.r.side].time>180000)return;
       // Measure from dispatch, not receipt. Stay serial even on slow networks.
       let delay=waiting?8500:2400;
@@ -231,7 +455,7 @@
         delay=waiting?1100:Math.max(80,2*liveStep-elapsed);
         if(s.failures)delay=Math.max(delay,Math.min(4000,500*2**(s.failures-1)));
       }
-      clock=setTimeout(()=>sync(s),delay);
+      clock=setTimeout(()=>sync(s),ended?(s.mode==='live'?2200:6000):delay);
     }
     // Serialize updates so a slow reply can never roll back a claim or a move.
     function sync(s){
@@ -244,8 +468,12 @@
           try{
             s.sent=performance.now();
             const moves=s.game.moves===s.r[s.r.side].moves?undefined:s.game.moves;
-            const r=await post({action:'sync',code:s.r.code,moves});
+            const r=await post({action:'sync',code:s.r.code,round:s.r.round||1,moves});
             if(session!==s)return;
+            if(r.round>(s.r.round||1)){
+              s.newRound=r;
+              s.again=false;summary();return;
+            }
             // Never rewind a verified prefix after a stale read or a retry.
             if(s.mode==='live' && (!r[s.peer].moves.startsWith(s.r[s.peer].moves) ||
                 !r[r.side].moves.startsWith(s.r[r.side].moves)))continue;
@@ -302,6 +530,15 @@
     function summary(){
       const s=session,node=$('matchResult');
       if(!s||!node)return;
+      if(s.r){
+        const button=$('rematch');
+        if(button){
+          button.hidden=!s.r[s.peer];
+          button.disabled=!s.r[s.r.side].done;
+          button.textContent=s.newRound?'进入新一局':'原房再战';
+          button.onclick=rematch;
+        }
+      }
       const friend=s.mode==='ai'?{name:'AI 建筑师',done:true,score:s.rival.score}:s.r[s.peer];
       const own=s.game.score;
       if(s.r&&!s.r[s.r.side].done){
@@ -315,7 +552,15 @@
       }
       $('invite').hidden=true;
       const title=friend.done?own>friend.score?'你赢了！':own===friend.score?'平局':'惜败！':s.error||'对手还在跑';
-      node.textContent=title+'　你 '+own+' ∶ '+friend.score+' '+friend.name;
+      node.textContent=title+'　你 '+own+' ∶ '+friend.score+' '+friend.name+
+        (friend.ready?' · 对手已准备':'');
+      const rating=s.r?.ratings?.[s.r.side];
+      if(rating&&rating.delta!=null){
+        const score=document.createElement('div');
+        score.className='eloChange';
+        score.textContent='Elo '+rating.rating+' ('+(rating.delta>0?'+':'')+rating.delta+')';
+        node.append(score);
+      }
     }
     // Only submit a score after the server has the final move. Reopening a
     // locally saved result also retries a final sync lost to a closed tab.
@@ -328,10 +573,10 @@
         if(!s.r[side].done)throw new Error(s.error&&!s.failures?s.error:'房间还没确认成绩，请稍后点「重试上榜」。');
         r=s.r;
       }else{
-        try{r=await post({action:'sync',code,moves:g.moves});}
+        try{r=await post({action:'sync',code,round:g.race.round||1,moves:g.moves});}
         catch(e){throw new Error(errors[e.message]||'房间暂时连不上，请联网后重试。');}
       }
-      if(r.side!==side||!r[side]?.done||r[side].moves!==g.moves||r[side].score!==g.score)
+      if((r.round||1)!==(g.race.round||1)||r.side!==side||!r[side]?.done||r[side].moves!==g.moves||r[side].score!==g.score)
         throw new Error('房间成绩已更新。请从对战大厅重进原房间查看。');
       return key;
     }
