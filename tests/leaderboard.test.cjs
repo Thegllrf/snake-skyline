@@ -193,3 +193,18 @@ test('previous room rounds stay verifiable without letting ranks cross between r
   await call(b,422);
   assert.equal((await call(second(b))).mine.score,2);
 });
+
+test('renaming changes only the current player signature, never the best work, rank or achievement time', async t=>{
+  const call=setup(t),best={...entry(3,2),publishDrawing:true};
+  const {mine}=await call(best);
+  const rename={action:'rename',key:best.key,name:'　新名字　'};
+  const before=call.db.prepare('SELECT * FROM scores').get();
+  await call({...rename,name:'<test>'},400);
+  assert.equal((await call({...rename,key:entry(4).key})).mine,null);
+  assert.deepEqual((await call(rename)).mine,{...mine,name:'新名字'});
+  assert.equal((await call(undefined,200,undefined,mine.work)).name,'新名字');
+  const lower=await call({...entry(4),name:'再换一个',key:best.key,rename:true,publishDrawing:true});
+  assert.equal(lower.saved,false);
+  assert.deepEqual(lower.mine,{...mine,name:'再换一个'});
+  assert.deepEqual({...call.db.prepare('SELECT * FROM scores').get()},{...before,name:'再换一个'});
+});

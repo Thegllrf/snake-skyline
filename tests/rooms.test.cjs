@@ -653,3 +653,15 @@ test('room-only achievement names are opt-in, whitelisted and editable only by t
   assert.equal(replay.a.badge,'猎榜人');
   assert.equal(replay.b.badge,'学历通胀');
 });
+
+test('joining the same room with a changed ID keeps both seats and the custom room title',async t=>{
+  const {call}=await setup(t);
+  const {code}=await call({...lobbyRequest,listed:false,title:'好朋友'});
+  await call({...guest,action:'join',code});
+  const renamed=await call({...host,action:'join',name:'新房主',code});
+  assert.equal(renamed.a.name,'新房主');
+  assert.equal(renamed.title,'好朋友');
+  assert.equal(renamed.b.name,guest.name);
+  assert.equal((await call({...guest,action:'join',name:'新同学',code})).b.name,'新同学');
+  await call({...guest,action:'join',name:'???',code},400);
+});

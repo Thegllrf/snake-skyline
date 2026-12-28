@@ -30,24 +30,37 @@
   let game, activePanel = '', nextTick=Infinity, toastTimer, before, lastFrame = 0;
   let width, height, grid, particles = [], startBest, bite;
   const two = n => String(n).padStart(2, '0');
-  const ranks = connectRankings({panel,showLocal:()=>show('records'),read,save,confirmRoom:g=>duel.confirmRoom(g)});
+  const ranks = connectRankings({panel,showLocal:()=>show('records'),read,save,confirmRoom});
+  // The submitted game can be any of the last five rounds. Match the
+  // complete replay, then apply only the part not yet counted locally.
+  function reconcile(g){
+    if(g.score>best){best=g.score;save('best',best);}
+    const entry=history.find(({replay:r})=>r?.race&&r.seed===g.seed&&r.moves===g.moves&&
+      r.race.code===g.race.code&&r.race.side===g.race.side&&(r.race.round||1)===(g.race.round||1));
+    if(entry){
+      const delta=g.bonusCount-entry.replay.bonusCount;
+      if(delta>0&&entry.score+5*delta===g.score){
+        totals.points+=5*delta;totals.bonuses+=delta;
+        entry.score=entry.replay.score=g.score;
+        entry.replay.bonusCount=g.bonusCount;
+        save('totals',totals);save('history',history);
+      }
+    }
+    if(game===g)hud();
+  }
+  async function confirmRoom(g){
+    const key=await duel.confirmRoom(g);
+    if(g.rules===1)reconcile(g);
+    return key;
+  }
 
-  let ending=false,lastFinish=null;
+  let ending=false,lastFinish=null,refreshEntry;
   const duel=makeDuel({panel,begin:beginDuel,read,save,unlock,portrait,notify:won=>{
     if(won){
       if(game.score>best){best=game.score;save('best',best);}
       if(game===lastFinish){
-        const entry=history[0];
-        totals.points+=game.score-entry.score;
-        totals.bonuses+=game.bonusCount-entry.replay.bonusCount;
-        entry.score=entry.replay.score=game.score;
-        entry.replay.bonusCount=game.bonusCount;
-        save('history',history);save('totals',totals);
-        if(activePanel==='end'){
-          const focused=document.activeElement===$('handle');
-          result();
-          if(focused)$('handle').focus({preventScroll:true});
-        }
+        reconcile(game);
+        if(activePanel==='end')refreshEntry?.();
       }
       if(!ending&&game.state==='playing'){
         bite={start:performance.now(),food:null,travel:120};
@@ -281,6 +294,7 @@
           const entry=history[Number(button.dataset.reopen)];
           const finished=duel.restore(entry.replay);
           if(!finished){button.textContent='无法恢复';button.disabled=true;return;}
+          finished.reopened=true;
           if(entry.replay.daily)finished.daily=SnakeGame.brief(entry.replay.daily);
           if(entry.replay.practice)finished.practice=studio.themes.find(t=>t.metric===entry.replay.practice);
           if(entry.replay.bounty)finished.bounty=entry.replay.bounty;
@@ -331,9 +345,15 @@
       $('matchResult').textContent=verdict+'　你 '+game.score+' ∶ '+score+' '+name;
     }
     // A browser can reject a large canvas allocation. Ranking doesn't need a PNG.
-    let paint;
+    let paint,shownScore=game.score;
     function preview(...args){
       try{
+        if(shownScore!==game.score){
+          shownScore=game.score;
+          $('resultTools').querySelector('.summary strong').textContent=two(game.score);
+          $('resultTools').querySelector('.summary span').textContent=game.graduated?'拿到 '+Math.floor(game.score/10)+' 份毕业证！':'还差 '+(10-game.score)+' 分毕业';
+          $('breakdown').querySelector('span').textContent='偷刷医药费 '+game.bonusCount+' 次 · +'+5*game.bonusCount+' 分';
+        }
         paint??=attachPortfolio(game,new Date(finishedAt));
         paint(...args);
       }catch{
@@ -347,7 +367,7 @@
     current.credit=Academy.title()||window.Trinkets?.secret()?.[0]||'';
     if(current.practice)studio.practiceResult(current,preview);
     else if(current.daily)studio.dailyResult(current,preview);
-    else ranks.offer(current,preview,studio.offerGhost);
+    else refreshEntry=ranks.offer(current,preview,studio.offerGhost);
     Academy.result(current,$('resultTools'));
     if(game.newBags){
       const gift=document.createElement('button');gift.className='plain';gift.id='earnedBag';

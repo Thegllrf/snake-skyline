@@ -53,6 +53,10 @@
 
   function connect({panel,showLocal,read,save,confirmRoom}) {
     const drafts = new WeakMap();
+    function remember(name,previous){
+      if(previous&&read('roomName','')===previous)save('roomName',name);
+      save('nickname',name);
+    }
     function showGlobal(initial,notice='') {
       if (!online) {
         panel('global','全球排行榜','返回','<p>离线版只记录本机成绩。到网页版玩一局就能留名上榜。</p><p><a href="https://thegllrf.github.io/snake-skyline/" target="_blank" rel="noopener">在线玩</a> · <a href="'+url+'" target="_blank" rel="noopener">查看全球榜</a></p>');
@@ -87,7 +91,37 @@
                 if (mine.isConnected) mine.replaceChildren(create('span','',e.message));
               } finally {refresh.disabled=false;}
             };
-            mine.append(create('span','',(notice?notice+' · ':'')+'我的排名  #'+me.rank+'　'+me.score+' 分'));
+            mine.append(create('span','myStanding',(notice?notice+' · ':'')+me.name+'　#'+me.rank+'　'+me.score+' 分'));
+            const rename=create('button','withdraw','改名');
+            rename.id='renameMe';
+            rename.onclick=()=>{
+              const editor=create('form','renameForm','');
+              const input=document.createElement('input'),submit=create('button','primary','保存'),cancel=create('button','','取消');
+              input.id='newName';input.value=me.name;input.maxLength=12;input.autocomplete='off';
+              input.setAttribute('aria-label','全球榜新昵称');
+              const feedback=create('span','','只改全球榜昵称和作品署名，保留分数与排名。');
+              cancel.type='button';cancel.onclick=()=>load(data);
+              editor.append(input,submit,cancel,feedback);mine.replaceChildren(editor);
+              input.focus();input.select();
+              editor.onsubmit=async e=>{
+                e.preventDefault();if(submit.disabled)return;
+                const name=input.value.normalize('NFKC').trim(),player=key;
+                if(!matches(name)){feedback.textContent=errors.name;input.focus();return;}
+                if(!player){feedback.textContent='请刷新榜单后重试。';return;}
+                submit.disabled=input.disabled=cancel.disabled=refresh.disabled=true;
+                feedback.textContent='正在保存昵称…';
+                try{
+                  const result=await request('rename',{name});
+                  if(key!==player||result.mine?.name!==name)throw new Error('榜单已更新，请刷新后重试。');
+                  remember(name,me.name);
+                  if(editor.isConnected)load(result,'已改名');
+                }catch(err){
+                  feedback.textContent=err.message;
+                  submit.disabled=input.disabled=cancel.disabled=refresh.disabled=false;
+                }
+              };
+            };
+            mine.append(rename);
             if(me.work){
               const view=create('button','withdraw','看作品');
               view.onclick=()=>viewPortfolio(me,url);
@@ -143,31 +177,48 @@
     }
     function offer(game,update,offerGhost) {
       const form=$('entry'),handle=$('handle'),button=$('publish'),hint=$('entryHint');
-      const eligible=online && game.score>0;
-      const prompt=game.emperor?(eligible?'上榜公开昵称、最高分和原作。分享时使用当前版本。':'分享当前版本。署名与轨迹只在原作上显示。'):!online?'离线版可以署名保存。联网游戏可上榜。':
-        !eligible?'本局照样可以署名，拿到 1 分就能上榜。':
-        '点「上榜」公开昵称、最高分和作品图，参与双年展盲审。';
+      const live=online&&game.race&&game.rules===1;
+      // A zero on disk may be a five-point run still waiting on a room claim.
+      const touched=live&&game.trace().some(({x,y},i)=>{
+        const b=SnakeGame.raceTarget(game.seed,i-1);
+        return b&&x===b.x&&y===b.y;
+      });
+      const pendingReward=()=>touched&&!game.roomConfirmed;
       let mine=null,submitted=false,busy=false;
-      button.hidden=!eligible;
-      const draftKey=game.seed+'-'+game.moves.length+'-'+game.score;
+      const draftKey=game.seed+'-'+game.moves.length+'-'+(live?game.score-5*game.bonusCount:game.score);
       const pending=read('failedEntry',null);
-      handle.value=drafts.get(game)??(pending?.id===draftKey?pending.name:null)??game.playerName??read('nickname','');
+      handle.value=drafts.get(game)??(pending?.id===draftKey?pending.name:null)??read('nickname',game.playerName||'');
       const author=()=>handle.value.normalize('NFKC').trim();
       function refresh() {
+        if(!form.isConnected)return;
+        const eligible=online&&game.score>0;
+        const prompt=pendingReward()?'房间奖励待确认，点上榜会先核对本局。':
+          game.emperor?(eligible?'上榜公开昵称、最高分和原作。分享时使用当前版本。':'分享当前版本。署名与轨迹只在原作上显示。'):!online?'离线版可以署名保存。联网游戏可上榜。':
+          !eligible?'本局照样可以署名，拿到 1 分就能上榜。':
+          '点「上榜」公开昵称、最高分和作品图，参与双年展盲审。';
         const name=author();
         const belongs=mine && mine.name===name;
-        const canAdd=belongs && mine.score===game.score && !mine.work;
-        const done=belongs && mine.score>=game.score && !canAdd;
-        button.disabled=Boolean(done||busy);
-        button.textContent=canAdd?'补交作品':done?(mine.score===game.score?'已上榜':'已保留最高分'):'上榜';
-        hint.textContent=canAdd?'已追平纪录，点「补交作品」公开这局的作品图。':done?'全球第 '+mine.rank+' 名'+(mine.score===game.score?' · 已写入作品集':' · 按最高分 '+mine.score+' 分排名'):prompt;
         update(name,belongs?mine:null);
+        if(busy)return;
+        button.hidden=!eligible&&!pendingReward();
+        const canAdd=!pendingReward()&&belongs && mine.score===game.score && !mine.work;
+        const done=!pendingReward()&&belongs && mine.score>=game.score && !canAdd;
+        button.disabled=Boolean(done||busy);
+        const rename=eligible&&!pendingReward()&&name&&mine&&!belongs&&mine.score>=game.score&&
+          (mine.work||mine.score>game.score);
+        button.textContent=rename?'改名':canAdd?'补交作品':done?(mine.score===game.score?'已上榜':'已保留最高分'):'上榜';
+        hint.textContent=rename?'改名会更新全球榜署名，保留 '+mine.score+' 分和原作品。':canAdd?'已追平纪录，点「补交作品」公开这局的作品图。':done?'全球第 '+mine.rank+' 名'+(mine.score===game.score?' · 已写入作品集':' · 按最高分 '+mine.score+' 分排名'):prompt;
       }
       handle.oninput=()=>{
         drafts.set(game,handle.value);
         refresh();
       };
       refresh();
+      // Reconcile old records even when a previous best would disable submission.
+      // Only the submit handler below may publish the corrected run.
+      const restoring=game.reopened&&pendingReward()?confirmRoom(game).then(roomKey=>{
+        refresh();return roomKey;
+      }).catch(()=>null):null;
       if(online && key)request('me').then(data=>{
         if(!form.isConnected || submitted)return;
         mine=data.mine;
@@ -175,28 +226,31 @@
       }).catch(()=>{if(form.isConnected&&!submitted)hint.textContent='全球榜暂时连不上，仍可分享本局作品。';});
       form.onsubmit=async e=>{
         e.preventDefault();
-        if(busy || button.disabled || !eligible) return;
+        if(busy || button.disabled || button.hidden || !online) return;
         const name=author();
         if (!matches(name)) {
           hint.textContent=errors.name;handle.focus();return;
         }
+        const renameOnly=button.textContent==='改名',previous=mine?.name;
         submitted=busy=true;
         handle.disabled=button.disabled=true;
         button.textContent='提交中…';
-        hint.textContent=game.race?'正在确认房间成绩…':'正在核对本局走法…';
+        hint.textContent=renameOnly?'正在更新昵称…':game.race?'正在确认房间成绩…':'正在核对本局走法…';
         const player=playerKey();
         try {
-          const roomKey=game.race?await confirmRoom(game):undefined;
+          const roomKey=game.race&&!renameOnly?(await restoring||await confirmRoom(game)):undefined;
           if(!form.isConnected||key!==player)return;
+          if(!game.score){busy=false;refresh();return;}
+          if(live)refresh();
           const {cols,rows,seed,moves,score,rules,bonusCount,race}=game;
-          const payload={name,publishDrawing:true,utcOffset:new Date().getTimezoneOffset(),roomKey,
+          const payload={name,rename:true,publishDrawing:true,utcOffset:new Date().getTimezoneOffset(),roomKey,
             game:{cols,rows,seed,moves,score,rules,bonusCount,race}};
           let data;
           try{
-            data=await request('submit',payload);
+            data=renameOnly?await request('rename',{name}):await request('submit',payload);
           }catch(e){
             // Repeating the same verified run under the same player is idempotent.
-            if(!e.transient||navigator.onLine===false)throw e;
+            if(renameOnly||!e.transient||navigator.onLine===false)throw e;
             hint.textContent='网络波动，正在重试一次…';
             await new Promise(resolve=>setTimeout(resolve,450));
             if(!form.isConnected||key!==player)return;
@@ -204,19 +258,21 @@
           }
           mine=data.mine;
           if(!mine)throw new Error(errors.unavailable);
-          save('nickname',mine.name);
+          if(key!==player)throw new Error('浏览器身份发生变化，请刷新后重试。');
+          remember(mine.name,previous);
           if(read('failedEntry',null)?.id===draftKey)save('failedEntry',null);
-          drafts.set(game,mine.name);
+          drafts.delete(game);
           if(!form.isConnected)return;
           handle.value=mine.name;
           if(data.saved&&mine.score===game.score)offerGhost?.(game,form);
           busy=false;refresh();
-          if(name!==mine.name)hint.textContent='保留原纪录，已按榜上昵称和第 '+mine.rank+' 名署名。';
+          if(renameOnly)hint.textContent='已改名 · 全球第 '+mine.rank+' 名 · 保留原纪录和作品';
+          else if(name!==mine.name)hint.textContent='未改名，请到全球榜点「改名」。';
         } catch(e) {
           save('failedEntry',{id:draftKey,name});
           hint.textContent=navigator.onLine===false?'网络已断开，恢复后点「重试上榜」。':e.message;
           button.disabled=false;
-          button.textContent='重试上榜';
+          button.textContent=renameOnly?'改名':'重试上榜';
         } finally {
           busy=false;
           if(form.isConnected){
@@ -229,6 +285,7 @@
           }
         }
       };
+      return refresh;
     }
     return {showGlobal,offer,playerKey};
   }

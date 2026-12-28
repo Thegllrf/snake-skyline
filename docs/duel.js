@@ -2,7 +2,7 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const endpoint='https://snake-skyline-scores.handymedal256.chatgpt.site/api/rooms';
-  const base='https://thegllrf.github.io/snake-skyline/?v=15';
+  const base='https://thegllrf.github.io/snake-skyline/?v=16';
   const tier=n=>window.Academy?' · '+window.Academy.tier(n):'';
   const directions={u:'up',d:'down',r:'right',l:'left'};
   const liveStep=180;
@@ -535,6 +535,7 @@
             s.r=r;s.error='';s.failures=0;
             if(s.mode==='live'){
               s.playback.score=r[s.peer].score;
+              if(r[r.side].done&&r[r.side].moves===s.game.moves)s.game.roomConfirmed=true;
               applyClaims(s,previous);
               labels(s);
               if(r.watchable)window.Stands?.receive(r);
@@ -634,8 +635,18 @@
         try{r=await post({action:'sync',code,round:g.race.round||1,moves:g.moves});}
         catch(e){throw new Error(errors[e.message]||'房间暂时连不上，请联网后重试。');}
       }
-      if((r.round||1)!==(g.race.round||1)||r.side!==side||!r[side]?.done||r[side].moves!==g.moves||r[side].score!==g.score)
-        throw new Error('房间成绩已更新。请从对战大厅重进原房间查看。');
+      const changed='房间成绩已更新。请从对战大厅重进原房间查看。';
+      if(r.code!==code||r.seed!==g.seed||(r.round||1)!==(g.race.round||1)||r.side!==side||
+          !r[side]?.done||r[side].moves!==g.moves||r.mode!==(g.rules===1?'live':'async'))
+        throw new Error(changed);
+      // A closed tab can miss the final shared pickup. Never trust a score
+      // delta alone. Only the server's claims on this exact replay count.
+      if(r.mode==='live'){
+        const won=Object.values(r.claims||{}).filter(owner=>owner===side).length;
+        if(won<g.bonusCount||r[side].score!==g.score+5*(won-g.bonusCount))throw new Error(changed);
+        award(g,won);
+      }else if(r[side].score!==g.score)throw new Error(changed);
+      g.roomConfirmed=true;
       return key;
     }
     return {open,clear,ai,ghost,bonus,tick,draw,summary,restore,confirmRoom,

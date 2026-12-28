@@ -200,6 +200,16 @@ export async function rooms(request,db,Game) {
     let row = await read();
     if (!row) return fail('missing',404);
     const side = row.akey===player ? 'a' : row.bkey===player ? 'b' : null;
+    if (side && action==='join' && data.name!==undefined && name!==row[side+'name']) {
+      if (!validName) return fail('name');
+      // Joining with the same credential updates only the caller's own seat.
+      // Keep a custom room name when the host changes their ID.
+      row=await db.prepare('UPDATE rooms SET '+side+'name=?'+
+        (side==='a'?",title=CASE WHEN title=aname||'的房间' THEN ? ELSE title END":'')+
+        ' WHERE code=? AND expires=? AND expires>? AND '+side+'key=? RETURNING *')
+        .bind(name,...(side==='a'?[name+'的房间']:[]),code,row.expires,Date.now(),player).first();
+      if(!row)return fail('missing',404);
+    }
     if(side && (action==='badge' || (action==='join' && data.badge!==undefined)) && row[side+'title']!==badge){
       row=await db.prepare('UPDATE rooms SET '+side+'title=? WHERE code=? AND expires=? AND expires>? AND '+
         side+'key=? RETURNING *').bind(badge,code,row.expires,Date.now(),player).first();

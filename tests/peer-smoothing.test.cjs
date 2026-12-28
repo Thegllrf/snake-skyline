@@ -127,3 +127,22 @@ test('a locally restored room result submits its final move before ranking and r
   h.replies.push({...r,a:{...r.a,score:h.g.score+5}});
   await assert.rejects(h.duel.confirmRoom(h.g),/房间成绩已更新/);
 });
+
+test('a late shared pickup reconciles only the same seat, seed, round and terminal replay, once',async()=>{
+  const h=await harness();
+  h.g.turn('left');while(h.g.state==='playing')h.g.step();
+  const r=h.response(8,{0:'a'},1);
+  r.a={...r.a,done:true,moves:h.g.moves,score:6};
+  h.duel.clear();
+  for(const patch of [{code:'OTHER'},{side:'b'},{round:2},{seed:87},{claims:{0:'b'}},
+    {a:{...r.a,done:false}},{a:{...r.a,moves:'rrrrrrrr'}},{a:{...r.a,score:7}}]){
+    h.replies.push({...r,...patch});
+    await assert.rejects(h.duel.confirmRoom(h.g),/房间成绩已更新/);
+    assert.equal(h.g.score,1);assert.equal(h.g.bonusCount,0);
+  }
+  for(let i=0;i<2;i++){
+    h.replies.push(r);await h.duel.confirmRoom(h.g);
+    assert.equal(h.g.score,6);assert.equal(h.g.bonusCount,1);
+    assert.equal(h.g.roomConfirmed,true);
+  }
+});

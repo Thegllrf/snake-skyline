@@ -95,18 +95,20 @@ export async function scores(request, db, Game) {
   let player = '', action = 'list';
   if (request.method === 'POST') {
     const data = await parse(request).catch(()=>null);
-    if (!data || !['me','submit','remove','badge'].includes(data.action) ||
+    if (!data || !['me','submit','remove','badge','rename'].includes(data.action) ||
         typeof data.key !== 'string' || !/^[a-f0-9]{64}$/.test(data.key)) return fail('invalid');
     player = await fingerprint(data.key);
     action = data.action;
-    if (action === 'badge') {
+    const name = typeof data.name === 'string' ? data.name.normalize('NFKC').trim() : '';
+    if ((action==='rename'||action==='submit')&&!/^[\p{L}\p{N}][\p{L}\p{M}\p{N} _·.-]{0,11}$/u.test(name)) return fail('name');
+    if (action === 'rename') {
+      statements.push(db.prepare('UPDATE scores SET name=? WHERE player=?').bind(name,player));
+    } else if (action === 'badge') {
       if(!badges.includes(data.badge))return fail('invalid');
       statements.push(db.prepare('UPDATE scores SET badge=? WHERE player=?').bind(data.badge,player));
     } else if (action === 'remove') {
       statements.push(db.prepare('DELETE FROM scores WHERE player=?').bind(player));
     } else if (action === 'submit') {
-      const name = typeof data.name === 'string' ? data.name.normalize('NFKC').trim() : '';
-      if (!/^[\p{L}\p{N}][\p{L}\p{M}\p{N} _·.-]{0,11}$/u.test(name)) return fail('name');
       const inRoom = data.game?.race!==undefined;
       // Chase replays belong to the daily board. Tail loss changes later collisions.
       if(data.game?.rules===3)return fail('replay',422);
@@ -135,6 +137,8 @@ export async function scores(request, db, Game) {
         'scores.work_id IS NULL AND excluded.work_id IS NOT NULL) '+
         'ON CONFLICT(run) DO NOTHING'
       ).bind(player,name,score,run,now,id,drawing));
+      // Keep the best drawing and its timestamp when only the signature changes.
+      if(data.rename===true)statements.push(db.prepare('UPDATE scores SET name=? WHERE player=? AND name<>?').bind(name,player,name));
     }
   }
 

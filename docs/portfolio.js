@@ -274,7 +274,7 @@
     // Create the regular canvas only if it will be displayed. Both editions
     // use the same share, download, long-press and clipboard paths.
     const toggle=root===document&&game.emperor&&root.querySelector('#toggleEdition');
-    const degree=game.score>=10?'建筑学硕士':'建筑学硕士（在读）';
+    const degree=()=>game.score>=10?'建筑学硕士':'建筑学硕士（在读）';
     let blank=!!toggle,cover,render;
     const image=root.querySelector('#sheet,.galleryImage'), share=root.querySelector('#sharePrint,.galleryShare');
     const download=root.querySelector('#savePrint,.gallerySave'), info=root.querySelector('#shareInfo,.galleryInfo');
@@ -283,7 +283,7 @@
     const ios=/iP(hone|ad|od)/i.test(ua) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
     const touch=embedded || ios || /Android|Mobile/i.test(ua) || matchMedia('(pointer:coarse)').matches;
     const filename=()=>blank?'snake-skyline-emperor.png':'snake-skyline-'+game.score+'.png';
-    let pending,timer,name,rank,score,url,file,original,sharing=false,lastOwner;
+    let pending,timer,name,rank,score,url,file,original,sharing=false,lastOwner,printedScore;
     if(toggle){
       toggle.parentElement.hidden=false;
       toggle.onclick=()=>{
@@ -312,17 +312,18 @@
       if(!pending)return;
       const {author,owner}=pending;
       pending=null;
+      if(printedScore!==game.score){printedScore=game.score;render=cover=url=null;}
       if(!force && name===author && rank===owner?.rank && score===owner?.score && url)return;
       lastOwner=owner;name=author;rank=owner?.rank;score=owner?.score;
       if(!force&&blank&&url)return;
-      if(blank)url=cover??=makeEmperorPrint(degree);
+      if(blank)url=cover??=makeEmperorPrint(degree());
       else{
         render??=makeSheet(game,date);
         url=render(name,owner);
       }
       file=null;
       image.src=url;
-      image.alt=blank?'皇帝的作品集，只有蛇蛇建筑学院校徽和'+degree+'字样':(name||'匿名同学')+'的天际线作品集，本局 '+game.score+' 分，'+
+      image.alt=blank?'皇帝的作品集，只有蛇蛇建筑学院校徽和'+degree()+'字样':(name||'匿名同学')+'的天际线作品集，本局 '+game.score+' 分，'+
         (owner?(game.daily?'每日赛排名第 ':'全球排名第 ')+rank+' 名，最高 '+score+' 分':'未上榜')+(game.bonusCount?'，偷刷医药费 '+game.bonusCount+' 次':'');
       if(original?.isConnected){original.src=url;original.alt=image.alt;}
       info.textContent='';

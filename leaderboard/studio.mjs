@@ -58,6 +58,7 @@ export async function studio(request,db,Game) {
       statements.push(db.prepare('INSERT INTO daily(day,player,name,points,score,achieved,drawing) VALUES(?,?,?,?,?,?,?) '+
         'ON CONFLICT(day,player) DO UPDATE SET name=excluded.name,points=excluded.points,score=excluded.score,achieved=excluded.achieved,drawing=excluded.drawing WHERE excluded.points>daily.points')
         .bind(day,player,name,points,verified.score,now,JSON.stringify(verified.drawing())));
+      statements.push(db.prepare('UPDATE daily SET name=? WHERE day=? AND player=? AND name<>?').bind(name,day,player,name));
       statements.push(db.prepare('DELETE FROM daily WHERE rowid IN (SELECT rowid FROM daily WHERE day<? LIMIT 30)').bind(yesterday));
     }
     if(action==='withdraw')statements.push(db.prepare('DELETE FROM daily WHERE player=?').bind(player));
